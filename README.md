@@ -16,10 +16,18 @@ reads them at runtime (`.env` files, the homeserver's own config).
 | `android-build/` | Builds and publishes the Android app (signing material stays outside the repo) |
 | `rust-sdk/` | Builds the patched matrix-rust-sdk the Android app uses |
 
+Synapse runs v1.167.0 with these `homeserver.yaml` settings the apps rely on:
+
+```yaml
+experimental_features:
+  msc3664_enabled: true        # push rules on related events: reactions to your messages notify
+max_event_delay_duration: 365d # scheduled messages (MSC4140 delayed events)
+```
+
 The forks:
 
 - [telemat-android](https://github.com/telemat-app/telemat-android) (Element X Android), branch `seva`
-- [telemat-web](https://github.com/telemat-app/telemat-web) (Element Web)
+- [telemat-web](https://github.com/telemat-app/telemat-web) (Element Web), branch `telemat`
 - [mautrix-telegram](https://github.com/telemat-app/mautrix-telegram), branch `seva-deploy`
 - [mautrix-whatsapp](https://github.com/telemat-app/mautrix-whatsapp), branch `seva`
 - [mautrix-go](https://github.com/telemat-app/mautrix-go), branch `seva-tags-fix`

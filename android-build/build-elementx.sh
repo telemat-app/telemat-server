@@ -57,11 +57,11 @@ echo "== Built in $(( ($(date +%s) - start) / 60 )) min"
 
 APK_DIR=$SRC/app/build/outputs/apk/gplay/nightly
 TAG="seva-$(date -u +%Y%m%d-%H%M)-$SHA"
-cp "$APK_DIR/app-gplay-universal-nightly.apk" "$BASE/out/element-x-seva-universal.apk"
-files=("$BASE/out/element-x-seva-universal.apk")
+cp "$APK_DIR/app-gplay-universal-nightly.apk" "$BASE/out/telemat-universal.apk"
+files=("$BASE/out/telemat-universal.apk")
 if [ -f "$APK_DIR/app-gplay-arm64-v8a-nightly.apk" ]; then
-  cp "$APK_DIR/app-gplay-arm64-v8a-nightly.apk" "$BASE/out/element-x-seva-arm64.apk"
-  files+=("$BASE/out/element-x-seva-arm64.apk")
+  cp "$APK_DIR/app-gplay-arm64-v8a-nightly.apk" "$BASE/out/telemat-arm64.apk"
+  files+=("$BASE/out/telemat-arm64.apk")
 fi
 ls -l "${files[@]}"
 
