@@ -1,9 +1,9 @@
 # Telemat server
 
-Telemat makes Matrix feel like Telegram and WhatsApp: one app for your Telegram, WhatsApp, Instagram, Messenger and
-Signal chats, bridged into a Matrix homeserver. This repo has the server side of the setup that runs it: Synapse
-modules, the services next to Synapse, and the build scripts of the apps. Secrets are never stored here: everything
-reads them at runtime (`.env` files, the homeserver's own config).
+Telemat is a Matrix client with the bridges made smooth and easy to use: your Telegram, WhatsApp, Instagram, Messenger
+and Signal chats come into your Matrix account, and Telemat shows them the way their own apps do. This repo has the
+server side of the setup that runs it: Synapse modules, the services next to Synapse, and the build scripts of the apps.
+Secrets are never stored here: everything reads them at runtime (`.env` files, the homeserver's own config).
 
 | Path | What |
 | --- | --- |
