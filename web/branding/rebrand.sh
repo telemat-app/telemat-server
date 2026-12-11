@@ -13,7 +13,7 @@ sed -i \
     -e 's#<meta name="application-name" content="Element">#<meta name="application-name" content="Telemat">#' \
     -e 's#https://app.element.io/themes/element/img/logos/opengraph.png#https://telemat.app/vector-icons/1024.png#' \
     index.html
-sed -i -e 's#"name": "Element"#"name": "Telemat"#' -e 's#"short_name": "Element"#"short_name": "Telemat"#' -e 's#"theme_color": "\#76CFA6"#"theme_color": "\#0b8a6a"#' manifest.json
+sed -i -e 's#"name": "Element"#"name": "Telemat"#' -e 's#"short_name": "Element"#"short_name": "Telemat"#' -e 's#"theme_color": "\#76CFA6"#"theme_color": "\#111418"#' manifest.json
 grep -q '<title>Telemat</title>' index.html
 
 # telemat.app/.well-known/matrix/client: Matrix clients signing in with "telemat.app" find the homeserver at

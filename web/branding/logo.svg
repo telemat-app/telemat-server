@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <style>.ink{fill:#000}@media (prefers-color-scheme: dark){.ink{fill:#fff}}</style>
   <!-- Telemat's mark: [t], in the style of Matrix's [m] logo. -->
-  <g fill="#000">
+  <g class="ink">
     <path d="M100 112h58v34h-22v220h22v34h-58z"/>
     <path d="M412 112h-58v34h22v220h-22v34h58z"/>
     <path d="M228 150h40v58h50v34h-50v86c0 14 8 20 20 20h30v34h-38c-34 0-52-18-52-52v-88h-34v-34h34z"/>

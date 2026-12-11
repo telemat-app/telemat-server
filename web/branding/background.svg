@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
   <!-- Light and plain, for Telemat's black [t] in Matrix's style. -->
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6f7f9"/><stop offset="1" stop-color="#e3e7ec"/></linearGradient></defs>
-  <rect width="1600" height="1000" fill="url(#g)"/>
+  <style>@media (prefers-color-scheme: dark){.l{display:none}}@media not (prefers-color-scheme: dark){.d{display:none}}</style>
+  <defs><linearGradient id="k" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101317"/><stop offset="1" stop-color="#1b1d22"/></linearGradient></defs>
+  <rect class="l" width="1600" height="1000" fill="url(#g)"/>
+  <rect class="d" width="1600" height="1000" fill="url(#k)"/>
 </svg>

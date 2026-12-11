@@ -13,7 +13,7 @@
             --text: #14181f;
             --muted: #5c6370;
             --line: #e1e5ea;
-            --accent: #0b8a6a;
+            --accent: #14181f;
             --accent-text: #ffffff;
         }
         @media (prefers-color-scheme: dark) {
@@ -23,8 +23,8 @@
                 --text: #eef1f4;
                 --muted: #9aa3ad;
                 --line: #2a3038;
-                --accent: #2bbf94;
-                --accent-text: #0b1512;
+                --accent: #eef1f4;
+                --accent-text: #0f1216;
             }
         }
         * { box-sizing: border-box; }
@@ -40,10 +40,7 @@
             width: 64px; height: 64px; margin: 0 auto 12px;
             display: block;
         }
-        /* The mark is black, like Matrix's [m]: white on the dark page. */
-        @media (prefers-color-scheme: dark) {
-            .mark { filter: invert(1); }
-        }
+        /* The mark is black, like Matrix's [m]; logo.svg turns itself white on a dark system theme. */
         h1 { font-size: 32px; margin: 0; letter-spacing: -0.5px; }
         .tagline { color: var(--muted); margin: 6px 0 0; }
         .networks { color: var(--muted); font-size: 14px; margin-top: 4px; }
