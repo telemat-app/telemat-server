@@ -1,7 +1,9 @@
 # Telemat (web): Element Web fork for sevahul.com, at https://telemat.sevahul.com (Cloudflare tunnel -> http://telemat:80).
 services:
   telemat:
-    image: ${TELEMAT_IMAGE:-ghcr.io/element-hq/element-web:latest}
+    # Built from ./Dockerfile: Element Web with Telemat's branding (branding/).
+    image: ${TELEMAT_IMAGE:-telemat-web:branded}
+    build: .
     container_name: telemat
     restart: unless-stopped
     volumes:

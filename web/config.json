@@ -12,5 +12,37 @@
     "show_labs_settings": true,
     "setting_defaults": {
         "UIFeature.registration": false
+    },
+    "permalink_prefix": "https://telemat.app",
+    "default_device_display_name": "Telemat Web",
+    "help_url": "https://github.com/telemat-app",
+    "help_encryption_url": "https://github.com/telemat-app",
+    "help_key_storage_url": "https://github.com/telemat-app",
+    "desktop_builds": {
+        "available": false,
+        "logo": "/telemat/logo.svg",
+        "url": "https://telemat.app"
+    },
+    "mobile_builds": {
+        "ios": null,
+        "android": "https://github.com/telemat-app/telemat-android/releases/latest",
+        "fdroid": null
+    },
+    "branding": {
+        "auth_header_logo_url": "/telemat/logo-wordmark.svg",
+        "welcome_background_url": "/telemat/background.svg",
+        "auth_footer_links": [
+            {
+                "text": "Telemat on GitHub",
+                "url": "https://github.com/telemat-app"
+            },
+            {
+                "text": "Android app",
+                "url": "https://github.com/telemat-app/telemat-android/releases/latest"
+            }
+        ]
+    },
+    "embedded_pages": {
+        "welcome_url": "/telemat/welcome.html"
     }
 }

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Telemat's temporary mark: a T on a rounded square. -->
+  <rect width="512" height="512" rx="120" fill="#0b8a6a"/>
+  <path d="M136 150h240v62h-89v190h-62V212h-89z" fill="#fff"/>
+</svg>
