@@ -37,8 +37,12 @@
         main { max-width: 480px; margin: 0 auto; padding: 40px 16px 32px; }
         header { text-align: center; margin-bottom: 28px; }
         .mark {
-            width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 18px;
+            width: 64px; height: 64px; margin: 0 auto 12px;
             display: block;
+        }
+        /* The mark is black, like Matrix's [m]: white on the dark page. */
+        @media (prefers-color-scheme: dark) {
+            .mark { filter: invert(1); }
         }
         h1 { font-size: 32px; margin: 0; letter-spacing: -0.5px; }
         .tagline { color: var(--muted); margin: 6px 0 0; }
