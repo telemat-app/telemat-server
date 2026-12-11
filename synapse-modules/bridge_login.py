@@ -1,0 +1,105 @@
+"""The bridges' login API (bridgev2 provisioning), reached through the homeserver's own address.
+
+The Telemat apps connect accounts (Telegram, WhatsApp, Instagram, Messenger, Signal) from their Accounts screen instead
+of a chat with each bridge's bot. The bridges aren't reachable from outside, so this module forwards the app's requests
+to them, with the user's own token, which the bridges check with the homeserver (provisioning.allow_matrix_auth).
+
+- GET or POST /_synapse/client/telemat/bridge?bridge=<name>&path=/v3/...: the bridge's /_matrix/provision/v3/... for
+  the logged-in user, e.g. path=/v3/login/flows, /v3/login/start/<flow>, /v3/login/step/<process>/<step>/<type>,
+  /v3/logins, /v3/logout/<login>. Only /v3/ paths are forwarded.
+- GET /_synapse/client/telemat/bridges: the bridges there are, {"bridges": ["telegram", ...]}.
+
+homeserver.yaml:
+  modules:
+    - module: bridge_login.BridgeLogin
+      config:
+        bridges:
+          telegram: http://mautrix-telegram:29317
+          whatsapp: http://mautrix-whatsapp:29318
+"""
+import json
+import logging
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from synapse.api.errors import SynapseError
+from synapse.http.server import DirectServeJsonResource
+from synapse.module_api import ModuleApi
+
+
+logger = logging.getLogger(__name__)
+
+MAX_BODY_BYTES = 1024 * 1024
+# A step that waits for the phone (a QR code to scan, a code to enter) holds the request until something happens.
+TIMEOUT_SECONDS = 300
+
+
+class BridgeLogin:
+    def __init__(self, config: dict, api: ModuleApi):
+        bridges = {name: url.rstrip("/") for name, url in (config.get("bridges") or {}).items()}
+        api.register_web_resource("/_synapse/client/telemat/bridge", BridgeResource(api, bridges))
+        api.register_web_resource("/_synapse/client/telemat/bridges", BridgesResource(api, bridges))
+
+    @staticmethod
+    def parse_config(config: dict) -> dict:
+        return config or {}
+
+
+class BridgesResource(DirectServeJsonResource):
+    def __init__(self, api: ModuleApi, bridges: dict[str, str]):
+        super().__init__(clock=getattr(api, "_clock", None))
+        self._api = api
+        self._bridges = bridges
+
+    async def _async_render_GET(self, request):
+        await self._api.get_user_by_req(request)
+        return 200, {"bridges": sorted(self._bridges)}
+
+
+class BridgeResource(DirectServeJsonResource):
+    def __init__(self, api: ModuleApi, bridges: dict[str, str]):
+        super().__init__(clock=getattr(api, "_clock", None))
+        self._api = api
+        self._bridges = bridges
+
+    async def _async_render_GET(self, request):
+        return await self._handle(request, None)
+
+    async def _async_render_POST(self, request):
+        return await self._handle(request, request.content.read(MAX_BODY_BYTES) or b"{}")
+
+    async def _handle(self, request, body: bytes | None):
+        requester = await self._api.get_user_by_req(request)
+        bridge = _arg(request, "bridge")
+        path = _arg(request, "path")
+        base = self._bridges.get(bridge)
+        if base is None:
+            raise SynapseError(404, f"No bridge called {bridge!r}", "M_NOT_FOUND")
+        if not path.startswith("/v3/") or ".." in path:
+            raise SynapseError(400, "Only the bridge's /v3/ API can be reached", "M_INVALID_PARAM")
+        query = urllib.parse.urlencode({"user_id": requester.user.to_string()})
+        url = f"{base}/_matrix/provision{urllib.parse.quote(path)}?{query}"
+        auth = request.getHeader("Authorization") or ""
+        return await self._api.defer_to_thread(_forward, url, body, auth)
+
+
+def _arg(request, name: str) -> str:
+    return (request.args.get(name.encode()) or [b""])[0].decode()
+
+
+def _forward(url: str, body: bytes | None, auth: str):
+    headers = {"Authorization": auth}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=body, method="POST" if body is not None else "GET", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {"errcode": "M_UNKNOWN", "error": f"Bridge error ({e.code})"}
+    except OSError as e:
+        return 502, {"errcode": "M_UNKNOWN", "error": f"Bridge unreachable: {e}"}
