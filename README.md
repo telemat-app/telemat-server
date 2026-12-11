@@ -13,6 +13,7 @@ reads them at runtime (`.env` files, the homeserver's own config).
 | `rageshake/` | Bug report server for the apps |
 | `whatsapp/`, `bridges/` | Compose files of the bridges (WhatsApp; Instagram, Messenger, Signal), and scripts fixing chat settings and spaces |
 | `web/` | Telemat for the web (Element Web fork), its config and compose file |
+| `docs/FORMAT.md` | The Telemat format: what the bridges add to events and the settings the apps share, which every app reads |
 | `android-build/` | Builds and publishes the Android app (signing material stays outside the repo) |
 | `rust-sdk/` | Builds the patched matrix-rust-sdk the Android app uses |
 
