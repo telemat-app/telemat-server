@@ -1,0 +1,15 @@
+# WhatsApp bridge, next to the main stack in /home/matrix/matrix-stack (which seva can't edit).
+services:
+  mautrix-whatsapp:
+    image: mautrix-whatsapp:seva  # fork: phone in DM topics, late tags/mutes applied; upstream: dock.mau.dev/mautrix/whatsapp:latest
+    container_name: mautrix-whatsapp
+    restart: unless-stopped
+    volumes:
+      - /mnt/data/seva/mautrix-whatsapp:/data
+    networks:
+      - matrix
+
+networks:
+  matrix:
+    name: matrix-stack_default
+    external: true

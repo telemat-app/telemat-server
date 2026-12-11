@@ -1,0 +1,14 @@
+# Telemat (web): Element Web fork for sevahul.com, at https://telemat.sevahul.com (Cloudflare tunnel -> http://telemat:80).
+services:
+  telemat:
+    image: ${TELEMAT_IMAGE:-ghcr.io/element-hq/element-web:latest}
+    container_name: telemat
+    restart: unless-stopped
+    volumes:
+      - ./config.json:/app/config.json:ro
+    networks:
+      - matrix-stack_default
+
+networks:
+  matrix-stack_default:
+    external: true

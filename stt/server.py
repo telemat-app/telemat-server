@@ -1,0 +1,80 @@
+"""Speech-to-text for voice messages: faster-whisper on the GPU, for users of this Matrix server only.
+
+POST /transcribe with the audio file as the body and the user's Matrix access token as a Bearer token.
+Returns {"text": ..., "language": ...}.
+"""
+import asyncio, hmac, os, subprocess, tempfile, time
+import aiohttp
+import numpy as np
+from aiohttp import web
+from faster_whisper import WhisperModel
+
+HOMESERVER = os.environ.get("HOMESERVER", "http://synapse:8008")
+SERVER_NAME = os.environ["SERVER_NAME"]
+MODEL = os.environ.get("MODEL", "large-v3")
+MAX_BYTES = 25 * 1024 * 1024
+TOKEN_TTL = 600
+# The homeserver's stt_proxy module transcribes new voice messages without a user's token, with this secret.
+STT_SECRET = os.environ.get("STT_SECRET", "")
+
+model = WhisperModel(MODEL, device="cuda", compute_type="int8_float16")
+lock = asyncio.Lock()
+valid_tokens: dict[str, float] = {}
+
+
+async def user_of(request: web.Request) -> str | None:
+    if STT_SECRET and hmac.compare_digest(request.headers.get("X-Stt-Secret", ""), STT_SECRET):
+        return "homeserver"
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return None
+    token = auth.removeprefix("Bearer ")
+    if valid_tokens.get(token, 0) > time.time():
+        return "cached"
+    async with aiohttp.ClientSession() as session:
+        async with session.get(f"{HOMESERVER}/_matrix/client/v3/account/whoami",
+                               headers={"Authorization": auth}) as resp:
+            if resp.status != 200:
+                return None
+            user_id = (await resp.json()).get("user_id", "")
+    if not user_id.endswith(":" + SERVER_NAME):
+        return None
+    valid_tokens[token] = time.time() + TOKEN_TTL
+    return user_id
+
+
+def decode(path: str) -> np.ndarray:
+    # ffmpeg rather than faster-whisper's PyAV decoding, which breaks with new PyAV releases.
+    pcm = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(pcm, dtype=np.float32)
+
+
+def transcribe_file(path: str) -> dict:
+    segments, info = model.transcribe(decode(path), beam_size=5, vad_filter=True)
+    return {"text": " ".join(s.text.strip() for s in segments).strip(), "language": info.language}
+
+
+async def transcribe(request: web.Request) -> web.Response:
+    if await user_of(request) is None:
+        return web.json_response({"error": "unauthorized"}, status=401)
+    data = await request.read()
+    if not data:
+        return web.json_response({"error": "empty body"}, status=400)
+    with tempfile.NamedTemporaryFile(suffix=".audio") as f:
+        f.write(data)
+        f.flush()
+        started = time.time()
+        async with lock:  # one transcription at a time on the GPU
+            result = await asyncio.to_thread(transcribe_file, f.name)
+    print(f"transcribed {len(data)} bytes in {time.time() - started:.1f}s ({result['language']})")
+    return web.json_response(result)
+
+
+async def health(_: web.Request) -> web.Response:
+    return web.json_response({"ok": True, "model": MODEL})
+
+
+app = web.Application(client_max_size=MAX_BYTES)
+app.add_routes([web.post("/transcribe", transcribe), web.get("/health", health)])
+web.run_app(app, port=8000)

@@ -1,0 +1,27 @@
+# Speech-to-text for voice and video messages. Not public: the app reaches it through Synapse at
+# /_synapse/client/stt/transcribe (stt_proxy module, ~/matrix-work/synapse-modules, copied to synapse /data/modules).
+services:
+  whisper-stt:
+    build: .
+    image: whisper-stt:local
+    container_name: whisper-stt
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: sevahul.com
+      STT_SECRET: ${STT_SECRET:?set in .env}
+    volumes:
+      - /mnt/data/seva/whisper-models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - matrix
+
+networks:
+  matrix:
+    name: matrix-stack_default
+    external: true

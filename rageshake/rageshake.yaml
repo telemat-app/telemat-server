@@ -1,0 +1,4 @@
+# Bug reports from the app ("Report a problem"), stored in /bugs (= /mnt/data/seva/rageshake/bugs).
+# Public only through Synapse: /_synapse/client/rageshake/submit (stt_proxy module).
+api_prefix: /api/
+allowed_app_names: [element-x-seva]

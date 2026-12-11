@@ -1,0 +1,29 @@
+# Instagram, Messenger (both mautrix-meta) and Signal bridges, next to the main stack like the WhatsApp bridge.
+services:
+  mautrix-instagram:
+    # Instagram is its own build of mautrix-meta, the ig- tags.
+    image: dock.mau.dev/mautrix/meta:ig-latest
+    container_name: mautrix-instagram
+    restart: unless-stopped
+    volumes:
+      - /mnt/data/seva/mautrix-instagram:/data
+    networks: [matrix]
+  mautrix-messenger:
+    image: dock.mau.dev/mautrix/meta:latest
+    container_name: mautrix-messenger
+    restart: unless-stopped
+    volumes:
+      - /mnt/data/seva/mautrix-messenger:/data
+    networks: [matrix]
+  mautrix-signal:
+    image: dock.mau.dev/mautrix/signal:latest
+    container_name: mautrix-signal
+    restart: unless-stopped
+    volumes:
+      - /mnt/data/seva/mautrix-signal:/data
+    networks: [matrix]
+
+networks:
+  matrix:
+    name: matrix-stack_default
+    external: true

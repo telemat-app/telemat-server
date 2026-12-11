@@ -1,0 +1,19 @@
+# Rageshake bug report server for the Element X fork. Reached through Synapse, not exposed directly.
+services:
+  rageshake:
+    image: ghcr.io/matrix-org/rageshake:latest
+    container_name: rageshake
+    restart: unless-stopped
+    command: ["-config", "/config/rageshake.yaml", "-listen", "0.0.0.0:9110"]
+    working_dir: /data
+    user: "1000:1000"
+    volumes:
+      - /home/seva/matrix-work/rageshake/rageshake.yaml:/config/rageshake.yaml:ro
+      - /mnt/data/seva/rageshake:/data
+    networks:
+      - matrix
+
+networks:
+  matrix:
+    name: matrix-stack_default
+    external: true

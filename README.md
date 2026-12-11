@@ -1,0 +1,26 @@
+# Telemat server
+
+Telemat makes Matrix feel like Telegram and WhatsApp: one app for your Telegram, WhatsApp, Instagram, Messenger and
+Signal chats, bridged into a Matrix homeserver. This repo has the server side of the setup that runs it: Synapse
+modules, the services next to Synapse, and the build scripts of the apps. Secrets are never stored here: everything
+reads them at runtime (`.env` files, the homeserver's own config).
+
+| Path | What |
+| --- | --- |
+| `synapse-modules/stt_proxy.py` | Speech-to-text for voice and video messages, with a transcript cache and automatic transcription; rageshake and WhatsApp-bridge endpoints reached through the homeserver's address |
+| `synapse-modules/archive_quiet.py` | Push rules: archived chats stay quiet, reactions to your own messages notify |
+| `stt/` | faster-whisper service the module talks to (GPU) |
+| `rageshake/` | Bug report server for the apps |
+| `whatsapp/`, `bridges/` | Compose files of the bridges (WhatsApp; Instagram, Messenger, Signal), and scripts fixing chat settings and spaces |
+| `web/` | Telemat for the web (Element Web fork), its config and compose file |
+| `android-build/` | Builds and publishes the Android app (signing material stays outside the repo) |
+| `rust-sdk/` | Builds the patched matrix-rust-sdk the Android app uses |
+
+The forks:
+
+- [telemat-android](https://github.com/telemat-app/telemat-android) (Element X Android), branch `seva`
+- [telemat-web](https://github.com/telemat-app/telemat-web) (Element Web)
+- [mautrix-telegram](https://github.com/telemat-app/mautrix-telegram), branch `seva-deploy`
+- [mautrix-whatsapp](https://github.com/telemat-app/mautrix-whatsapp), branch `seva`
+- [mautrix-go](https://github.com/telemat-app/mautrix-go), branch `seva-tags-fix`
+- [matrix-rust-sdk](https://github.com/telemat-app/matrix-rust-sdk), branch `telemat`
