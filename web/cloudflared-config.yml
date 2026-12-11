@@ -6,4 +6,7 @@ ingress:
     service: http://telemat:80
   - hostname: telemat.app
     service: http://telemat:80
+  # The homeserver under Telemat's domain: an alias of matrix.sevahul.com, same server and accounts.
+  - hostname: matrix.telemat.app
+    service: http://synapse:8008
   - service: http_status:404

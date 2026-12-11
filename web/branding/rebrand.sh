@@ -15,3 +15,8 @@ sed -i \
     index.html
 sed -i -e 's#"name": "Element"#"name": "Telemat"#' -e 's#"short_name": "Element"#"short_name": "Telemat"#' -e 's#"theme_color": "\#76CFA6"#"theme_color": "\#0b8a6a"#' manifest.json
 grep -q '<title>Telemat</title>' index.html
+
+# telemat.app/.well-known/matrix/client: Matrix clients signing in with "telemat.app" find the homeserver at
+# matrix.telemat.app (an alias of matrix.sevahul.com; accounts stay @name:sevahul.com).
+sed -i 's#^    error_page#    location = /.well-known/matrix/client {\n        default_type application/json;\n        add_header Access-Control-Allow-Origin "*";\n        return 200 '"'"'{"m.homeserver": {"base_url": "https://matrix.telemat.app"}}'"'"';\n    }\n\n    error_page#' /etc/nginx/templates/default.conf.template
+grep -q "matrix.telemat.app" /etc/nginx/templates/default.conf.template
