@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Telemat</title>
+    <style>
+        :root {
+            --bg: #f4f6f8;
+            --card: #ffffff;
+            --text: #14181f;
+            --muted: #5c6370;
+            --line: #e1e5ea;
+            --accent: #0b8a6a;
+            --accent-text: #ffffff;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0f1216;
+                --card: #181c22;
+                --text: #eef1f4;
+                --muted: #9aa3ad;
+                --line: #2a3038;
+                --accent: #2bbf94;
+                --accent-text: #0b1512;
+            }
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        main { max-width: 480px; margin: 0 auto; padding: 40px 16px 32px; }
+        header { text-align: center; margin-bottom: 28px; }
+        .mark {
+            width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 18px;
+            background: var(--accent); color: var(--accent-text);
+            display: grid; place-items: center; font-size: 34px; font-weight: 700;
+        }
+        h1 { font-size: 32px; margin: 0; letter-spacing: -0.5px; }
+        .tagline { color: var(--muted); margin: 6px 0 0; }
+        .networks { color: var(--muted); font-size: 14px; margin-top: 4px; }
+        section {
+            background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+            padding: 20px; margin-bottom: 14px;
+        }
+        .step { display: flex; gap: 14px; }
+        .num {
+            flex: none; width: 28px; height: 28px; border-radius: 50%;
+            border: 1px solid var(--line); display: grid; place-items: center;
+            color: var(--muted); font-size: 14px;
+        }
+        h2 { font-size: 18px; margin: 2px 0 6px; }
+        p { margin: 0 0 12px; color: var(--muted); }
+        .buttons { display: flex; flex-direction: column; gap: 10px; }
+        a.button {
+            display: block; text-align: center; text-decoration: none; font-weight: 600;
+            padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); color: var(--text);
+        }
+        a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+        .note { font-size: 14px; margin: 10px 0 0; }
+        code { font-size: 15px; color: var(--text); }
+        footer { text-align: center; margin-top: 22px; font-size: 14px; }
+        footer a { color: var(--accent); }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <div class="mark" aria-hidden="true">T</div>
+        <h1>Telemat</h1>
+        <p class="tagline">All your chats in one app, on sevahul.com</p>
+        <p class="networks">Telegram · WhatsApp · Instagram · Messenger · Signal</p>
+    </header>
+
+    <section>
+        <div class="step">
+            <div class="num">1</div>
+            <div>
+                <h2>Get the Android app</h2>
+                <p>Obtainium installs Telemat and keeps it up to date.</p>
+                <div class="buttons">
+                    <a class="button primary" href="obtainium://add/https://github.com/telemat-app/telemat-android">Add to Obtainium</a>
+                    <a class="button" href="https://github.com/telemat-app/telemat-android/releases/latest">Download the APK</a>
+                </div>
+                <p class="note">No iPhone app yet: use the web version on a computer.</p>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="step">
+            <div class="num">2</div>
+            <div>
+                <h2>Sign in</h2>
+                <p>Open Telemat and sign in to <code>sevahul.com</code> with your account.</p>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <a href="../" id="web_version">Use the web version anyway</a>
+    </footer>
+</main>
+<script>
+    // Element Web sends phones here; this lets it open the full web app instead, for this tab.
+    document.getElementById("web_version").addEventListener("click", function (e) {
+        e.preventDefault();
+        try { sessionStorage.setItem("skip_mobile_redirect", "true"); } catch (err) {}
+        window.location.href = "../";
+    });
+</script>
+</body>
+</html>

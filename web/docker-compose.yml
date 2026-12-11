@@ -6,6 +6,19 @@ services:
     restart: unless-stopped
     volumes:
       - ./config.json:/app/config.json:ro
+      # Telemat's own landing for phones, in place of Element's app store page.
+      - ./mobile_guide/index.html:/app/mobile_guide/index.html:ro
+    networks:
+      - matrix-stack_default
+
+  # Telemat's own tunnel: telemat.sevahul.com and telemat.app -> telemat:80 (cloudflared/config.yml).
+  telemat-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: telemat-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
     networks:
       - matrix-stack_default
 

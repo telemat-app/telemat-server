@@ -1,0 +1,9 @@
+# Telemat's own tunnel (locally managed: `cloudflared tunnel create telemat`), next to the web app on the stack network.
+tunnel: 33fbc1cf-9192-4321-a25f-498e44c9b124
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: telemat.sevahul.com
+    service: http://telemat:80
+  - hostname: telemat.app
+    service: http://telemat:80
+  - service: http_status:404
