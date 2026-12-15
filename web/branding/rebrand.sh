@@ -20,3 +20,6 @@ grep -q '<title>Telemat</title>' index.html
 # matrix.telemat.app (an alias of matrix.sevahul.com; accounts stay @name:sevahul.com).
 sed -i 's#^    error_page#    location = /.well-known/matrix/client {\n        default_type application/json;\n        add_header Access-Control-Allow-Origin "*";\n        return 200 '"'"'{"m.homeserver": {"base_url": "https://matrix.telemat.app"}}'"'"';\n    }\n\n    error_page#' /etc/nginx/templates/default.conf.template
 grep -q "matrix.telemat.app" /etc/nginx/templates/default.conf.template
+# The accounts' old addresses (2.telemat.app...): every account now runs at telemat.app.
+sed -i 's#^    error_page#    if ($host ~ "^[2-6]\\.telemat\\.app$") {\n        return 301 https://telemat.app$request_uri;\n    }\n\n    error_page#' /etc/nginx/templates/default.conf.template
+grep -q "return 301 https://telemat.app" /etc/nginx/templates/default.conf.template
