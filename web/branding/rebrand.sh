@@ -7,6 +7,8 @@ for f in vector-icons/*.png; do
     [ -f "/tmp/branding/icon-$size.png" ] && cp "/tmp/branding/icon-$size.png" "$f"
 done
 mkdir -p telemat
+# The privacy policy and terms (also for Google sign-in): telemat.app/privacy.html, telemat.app/terms.html.
+cp /tmp/branding/privacy.html /tmp/branding/terms.html .
 cp /tmp/branding/logo.svg /tmp/branding/logo-wordmark.svg /tmp/branding/background.svg /tmp/branding/welcome.html telemat/
 sed -i \
     -e 's#<title>Element</title>#<title>Telemat</title>#' \
