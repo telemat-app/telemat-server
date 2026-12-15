@@ -1,0 +1,96 @@
+# MAS config of the Telemat server, secrets left out (see ~/matrix-work/mas on seva-pc).
+http:
+  listeners:
+  - name: web
+    resources:
+    - name: discovery
+    - name: human
+    - name: oauth
+    - name: compat
+    - name: graphql
+    - name: assets
+    binds:
+    - address: '[::]:8080'
+    proxy_protocol: false
+  - name: admin
+    resources:
+    - name: adminapi
+    - name: oauth
+    binds:
+    - address: '[::]:8082'
+    proxy_protocol: false
+  - name: internal
+    resources:
+    - name: health
+    binds:
+    - host: localhost
+      port: 8081
+    proxy_protocol: false
+  trusted_proxies:
+  - 192.168.0.0/16
+  - 172.16.0.0/12
+  - 10.0.0.0/10
+  - 127.0.0.1/8
+  - fd00::/8
+  - ::1/128
+  public_base: https://auth.telemat.app/
+  issuer: https://auth.telemat.app/
+database:
+  uri: postgresql://synapse:<password>@db/mas
+  max_connections: 10
+email:
+  from: '"Telemat" <noreply@telemat.app>'
+  reply_to: '"Telemat" <noreply@telemat.app>'
+  transport: blackhole
+secrets: <from mas-cli config generate>
+passwords:
+  enabled: true
+  minimum_complexity: 3
+  schemes:
+  - version: 1
+    algorithm: bcrypt
+    unicode_normalization: true
+  - version: 2
+    algorithm: argon2id
+matrix:
+  kind: synapse
+  homeserver: sevahul.com
+  endpoint: http://synapse:8008/
+  secret: <synapse-shared-secret>
+branding:
+  service_name: Telemat
+  policy_uri: https://telemat.app/privacy.html
+  tos_uri: https://telemat.app/terms.html
+account:
+  password_registration_enabled: false
+  password_recovery_enabled: false
+policy:
+  data:
+    admin_clients:
+    - 01JTE1EMATADM0000000000000
+clients:
+- client_id: 01JTE1EMATADM0000000000000
+  client_auth_method: client_secret_basic
+  client_secret: <admin-client-secret>
+upstream_oauth2:
+  providers:
+  - id: 01JTE1EMATG00G1E0000000000
+    human_name: Google
+    brand_name: google
+    issuer: https://accounts.google.com
+    client_id: 507825882721-odk46he6v197ivc3lt5r2akmb56mfnbp.apps.googleusercontent.com
+    client_secret: <google-client-secret>
+    token_endpoint_auth_method: client_secret_post
+    scope: openid profile email
+    claims_imports:
+      localpart:
+        action: suggest
+        template: '{{ user.email | split(pat="@") | first }}'
+      displayname:
+        action: suggest
+        template: '{{ user.name }}'
+      email:
+        action: suggest
+        template: '{{ user.email }}'
+        set_email_verification: import
+    registration_token_required: true

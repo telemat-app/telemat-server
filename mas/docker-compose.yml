@@ -1,0 +1,22 @@
+# Telemat's sign-in: MAS (Matrix Authentication Service) for sevahul.com, at auth.telemat.app.
+# On the Matrix stack's network, next to synapse and its database (database "mas" in synapse-db).
+services:
+  mas:
+    image: ghcr.io/element-hq/matrix-authentication-service:latest
+    container_name: mas
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["server", "--config", "/config/config.yaml"]
+    volumes: ["./config.yaml:/config/config.yaml:ro"]
+    networks: [matrix]
+  # The homeserver's address: sign-in (login, logout, refresh) to MAS, everything else to Synapse.
+  matrix-proxy:
+    image: nginx:alpine
+    container_name: matrix-proxy
+    restart: unless-stopped
+    volumes: ["./matrix-proxy.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [matrix]
+networks:
+  matrix:
+    name: matrix-stack_default
+    external: true
