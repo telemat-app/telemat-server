@@ -118,6 +118,30 @@ voice message's ID is known.
 The body keeps the "Auto-transcription:" prefix, so the other side (a Telegram or WhatsApp user) knows it was
 transcribed automatically. Telemat apps show the `text` folded under an "Auto-transcription" label.
 
+## Call transcripts: `app.telemat.call.transcript`
+
+Each Telemat app transcribes only its own user's voice in a call, and only with `server_transcription` on: Element
+Call's page hands the app the user's utterances (`web/branding/call-tap.js`, which listens to the microphone track the
+call sends, so muting mutes it too, and shows a badge that pauses it). The app shares the texts in the room as hidden
+events, encrypted like any message, about once a minute:
+
+```json
+{ "segments": [ { "start": 1797451650000, "end": 1797451654000, "text": "shall we start?" } ] }
+```
+
+Once the call is over, the last one to leave (or, if several left together, one of them after a short random wait)
+posts everyone's parts in order as one message (several, if it's longer than about 30,000 characters):
+
+```json
+{
+  "msgtype": "m.text",
+  "body": "📝 Call transcript, 16/12/2026 21:00–21:40\n\n[21:00] Seva: shall we start?\n…",
+  "app.telemat.call.transcript_of": { "from": 1797451650000, "to": 1797454050000 }
+}
+```
+
+Its parts are the `app.telemat.call.transcript` events since the previous transcript message (at most 12 hours back).
+
 ## Scheduled messages
 
 MSC4140 delayed events (`/_matrix/client/unstable/org.matrix.msc4140/delayed_events`); the homeserver allows up to 365

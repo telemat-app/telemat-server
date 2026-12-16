@@ -18,6 +18,12 @@ sed -i \
 sed -i -e 's#"name": "Element"#"name": "Telemat"#' -e 's#"short_name": "Element"#"short_name": "Telemat"#' -e 's#"theme_color": "\#76CFA6"#"theme_color": "\#111418"#' manifest.json
 grep -q '<title>Telemat</title>' index.html
 
+# Call transcription: listens to the user's own microphone inside Element Call's page, before its scripts run, and hands
+# utterances to Telemat when the user turned it on (call-tap.js).
+cp /tmp/branding/call-tap.js telemat/
+sed -i 's#<head>#<head><script src="../../telemat/call-tap.js"></script>#' widgets/element-call/index.html
+grep -q 'telemat/call-tap.js' widgets/element-call/index.html
+
 # telemat.app/.well-known/matrix/client: Matrix clients signing in with "telemat.app" find the homeserver at
 # matrix.telemat.app (an alias of matrix.sevahul.com; accounts stay @name:sevahul.com).
 sed -i 's#^    error_page#    location = /.well-known/matrix/client {\n        default_type application/json;\n        add_header Access-Control-Allow-Origin "*";\n        return 200 '"'"'{"m.homeserver": {"base_url": "https://matrix.telemat.app"}}'"'"';\n    }\n\n    error_page#' /etc/nginx/templates/default.conf.template
