@@ -1,8 +1,11 @@
 """App services next to Synapse, reached through the homeserver's own address.
 
 - /_synapse/client/stt/transcribe: speech-to-text for voice and video messages (whisper-stt). Needs a logged-in user.
-  With an X-Event-Id header, the text is cached for the event, and a cached text is returned without transcribing.
-- /_synapse/client/stt/transcript?event_id=...: the cached text of a voice message, 404 when there is none (yet).
+  With an X-Event-Id header, the text is cached for the event, and a cached text is returned without transcribing;
+  not for encrypted events: the server keeps no text of what was sent encrypted (the audio is only held while
+  Whisper works on it).
+- /_synapse/client/stt/transcript?event_id=...: the cached text of a voice message, 404 when there is none (yet), for
+  users in the event's room.
   Voice and video messages in unencrypted rooms are transcribed as they arrive, newest first, so clients find the text
   ready; encrypted ones only when a client sends them to /transcribe.
 - /_synapse/client/seva/whatsapp/missing-media (GET) and /local-media (POST): the WhatsApp bridge's list of media it
@@ -57,6 +60,15 @@ class TranscriptCache:
         with self._lock:
             row = self._db.execute("SELECT text, language FROM transcript WHERE event_id=?", (event_id,)).fetchone()
         return {"text": row[0], "language": row[1]} if row else None
+
+    def delete(self, event_ids: list[str]) -> None:
+        with self._lock:
+            self._db.executemany("DELETE FROM transcript WHERE event_id=?", [(e,) for e in event_ids])
+            self._db.commit()
+
+    def event_ids(self) -> list[str]:
+        with self._lock:
+            return [row[0] for row in self._db.execute("SELECT event_id FROM transcript")]
 
     def put(self, event_id: str, result: dict) -> None:
         with self._lock:
@@ -148,6 +160,9 @@ class SttProxy:
             transcriber = AutoTranscriber(api, cache, config["url"], config["secret"],
                                           config.get("media_store_path", "/data/media_store"))
             api.register_third_party_rules_callbacks(on_new_event=transcriber.on_new_event)
+        # Texts of encrypted messages cached before the server stopped keeping them.
+        api.looping_background_call(_forget_encrypted, 24 * 3600 * 1000, api, cache, run_on_all_instances=False)
+        api.delayed_background_call(1000, _forget_encrypted, api, cache)
         if "whatsapp_provisioning_url" in config:
             base = config["whatsapp_provisioning_url"].rstrip("/")
             for path in ("missing-media", "local-media"):
@@ -180,6 +195,8 @@ class ProxyResource(DirectServeJsonResource):
         if self._require_auth:
             await self._api.get_user_by_req(request)
         event_id = request.getHeader("X-Event-Id") if self._cache else None
+        if event_id and not await _is_plain(self._api, event_id):
+            event_id = None
         if event_id and (cached := self._cache.get(event_id)) is not None:
             return 200, cached
         body = request.content.read(self._max_bytes + 1)
@@ -255,9 +272,31 @@ class TranscriptResource(DirectServeJsonResource):
         self._cache = cache
 
     async def _async_render_GET(self, request):
-        await self._api.get_user_by_req(request)
+        requester = await self._api.get_user_by_req(request)
         event_id = (request.args.get(b"event_id") or [b""])[0].decode()
         cached = self._cache.get(event_id) if event_id else None
+        if cached is not None and not await _in_room_of(self._api, requester.user.to_string(), event_id):
+            cached = None
         if cached is None:
             return 404, {"errcode": "M_NOT_FOUND", "error": "No transcript"}
         return 200, cached
+
+
+async def _is_plain(api: ModuleApi, event_id: str) -> bool:
+    """Whether an event of this server was sent unencrypted, so its transcript may be kept."""
+    event = await api._store.get_event(event_id, allow_none=True)
+    return event is not None and event.type == "m.room.message"
+
+
+async def _in_room_of(api: ModuleApi, user_id: str, event_id: str) -> bool:
+    event = await api._store.get_event(event_id, allow_none=True)
+    if event is None:
+        return False
+    return event.room_id in await api._store.get_rooms_for_user(user_id)
+
+
+async def _forget_encrypted(api: ModuleApi, cache: TranscriptCache) -> None:
+    stale = [e for e in await api.defer_to_thread(cache.event_ids) if not await _is_plain(api, e)]
+    if stale:
+        await api.defer_to_thread(cache.delete, stale)
+        logger.info("Forgot %d transcripts of encrypted or deleted messages", len(stale))

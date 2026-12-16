@@ -76,11 +76,29 @@ Sent by WhatsApp.
 Telegram albums arrive as one MSC4274 gallery message (`msgtype: dm.filament.gallery`). Photos sent one after another
 on WhatsApp stay separate messages, which apps group by time: up to 100 items, at most 60 seconds apart.
 
-## Voice message transcripts
+## Voice message transcripts: `app.telemat.transcript`
 
-The homeserver transcribes voice and round video messages: `GET /_synapse/client/stt/transcript?event_id=…` returns
-`{"text": "…"}`; for encrypted media the app posts the decrypted file to `/_synapse/client/stt/transcribe` with an
-`X-Event-Id` header. The text is kept for every device.
+Where the text of a voice or round video message comes from, in this order:
+
+1. **The message itself**, when it was forwarded: the forwarding app adds what it knew.
+
+   ```json
+   { "msgtype": "m.audio", "…": "…", "app.telemat.transcript": { "text": "see you at six" } }
+   ```
+
+2. **Unencrypted rooms**: the homeserver transcribes their voice messages as they arrive (the media is on it already).
+   `GET /_synapse/client/stt/transcript?event_id=…` returns `{"text": "…"}` to members of the room.
+3. **Encrypted rooms**: the first app that transcribes a message shares the text with the room, as an event of type
+   `app.telemat.transcript` referring to it, encrypted like any message, so the others don't send its audio again:
+
+   ```json
+   { "text": "see you at six", "m.relates_to": { "rel_type": "m.reference", "event_id": "$voice-message" } }
+   ```
+
+To transcribe, the app posts the audio, decrypted, to `/_synapse/client/stt/transcribe`; the server's Whisper works on
+it unencrypted and doesn't keep it. For an encrypted message the app does that only with the user's leave
+(`server_transcription`, below), and without an `X-Event-Id`: the server keeps no text of encrypted messages. With
+`X-Event-Id` (unencrypted messages) the server keeps the text.
 
 ## Voice messages sent with text: `app.telemat.transcript_of`
 
@@ -110,10 +128,11 @@ days.
 Settings that should follow you to every device:
 
 ```json
-{ "send_voice_transcript": false, "photo_groups": "auto" }
+{ "server_transcription": false, "send_voice_transcript": false, "photo_groups": "auto" }
 ```
 
 | Field | |
 | --- | --- |
-| `send_voice_transcript` | Send voice messages with their transcript as a second message. Off by default. |
+| `server_transcription` | Send audio to the homeserver's speech-to-text, which works on it unencrypted: voice and video messages of encrypted rooms, and the user's own voice in calls. Off by default; the apps ask before turning it on. |
+| `send_voice_transcript` | After a voice or video message, offer its text, to change, send as a second message or not send. Off by default; in encrypted rooms it needs `server_transcription`. |
 | `photo_groups` | How albums are shown: `auto` (WhatsApp albums of more than 10 collapsed), `gallery` (every item) or `collapsed`. |
