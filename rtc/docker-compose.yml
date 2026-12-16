@@ -1,0 +1,55 @@
+# Matrix calls (Element Call / MatrixRTC) for sevahul.com and lilinav.com: one LiveKit SFU, one lk-jwt-service per
+# homeserver (an application service its Synapse forwards /rtc/livekit/* to). Signalling goes through the Cloudflare
+# tunnels (rtc.telemat.app, rtc.lilinav.com -> livekit:7880); media needs TCP 7881 and UDP 7882 forwarded on the router.
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: livekit
+    command: --config /etc/livekit.yaml
+    restart: unless-stopped
+    volumes:
+      - ./secrets/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    networks: [matrix, lilinav]
+
+  lk-jwt-sevahul:
+    image: ghcr.io/element-hq/lk-jwt-service:latest
+    container_name: lk-jwt-sevahul
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: wss://rtc.telemat.app
+      LIVEKIT_KEY: telemat
+      LIVEKIT_SECRET_FROM_FILE: /secrets/livekit_secret
+      LIVEKIT_HS_SERVER_NAME: sevahul.com
+      LIVEKIT_AS_REGISTRATION_FILE: /secrets/registration.yaml
+      LIVEKIT_CS_API_URL_OVERRIDES: sevahul.com=http://synapse:8008
+    volumes:
+      - ./secrets/livekit_secret:/secrets/livekit_secret:ro
+      - ./secrets/lk-jwt-sevahul-registration.yaml:/secrets/registration.yaml:ro
+    networks: [matrix]
+
+  lk-jwt-lilinav:
+    image: ghcr.io/element-hq/lk-jwt-service:latest
+    container_name: lk-jwt-lilinav
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: wss://rtc.lilinav.com
+      LIVEKIT_KEY: telemat
+      LIVEKIT_SECRET_FROM_FILE: /secrets/livekit_secret
+      LIVEKIT_HS_SERVER_NAME: lilinav.com
+      LIVEKIT_AS_REGISTRATION_FILE: /secrets/registration.yaml
+      LIVEKIT_CS_API_URL_OVERRIDES: lilinav.com=http://lilinav-synapse:8008
+    volumes:
+      - ./secrets/livekit_secret:/secrets/livekit_secret:ro
+      - ./secrets/lk-jwt-lilinav-registration.yaml:/secrets/registration.yaml:ro
+    networks: [lilinav]
+
+networks:
+  matrix:
+    external: true
+    name: matrix-stack_default
+  lilinav:
+    external: true
+    name: lilinav_internal

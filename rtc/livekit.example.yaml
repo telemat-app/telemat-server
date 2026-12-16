@@ -1,0 +1,20 @@
+# LiveKit SFU for the Matrix calls of both homeservers (sevahul.com, lilinav.com); tokens come from lk-jwt-service.
+port: 7880
+bind_addresses: [""]
+rtc:
+  tcp_port: 7881
+  # One UDP port for all media, simpler to forward on the router than a range.
+  udp_port: 7882
+  use_external_ip: true
+room:
+  # Only lk-jwt-service creates rooms.
+  auto_create: false
+keys:
+  telemat: CHANGE_ME
+webhook:
+  api_key: telemat
+  urls:
+    - http://lk-jwt-sevahul:8080/sfu_webhook
+    - http://lk-jwt-lilinav:8080/sfu_webhook
+logging:
+  level: info
