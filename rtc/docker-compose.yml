@@ -1,6 +1,7 @@
 # Matrix calls (Element Call / MatrixRTC) for sevahul.com and lilinav.com: one LiveKit SFU, one lk-jwt-service per
 # homeserver (an application service its Synapse forwards /rtc/livekit/* to). Signalling goes through the Cloudflare
-# tunnels (rtc.telemat.app, rtc.lilinav.com -> livekit:7880); media needs TCP 7881 and UDP 7882 forwarded on the router.
+# tunnels (rtc.telemat.app, rtc.lilinav.com -> livekit:7880). Media (TCP 7881, UDP 7882) comes through a WireGuard
+# tunnel from the Hetzner relay 2.29.46.96, since this connection is behind the provider's NAT (CGNAT).
 services:
   livekit:
     image: livekit/livekit-server:latest
@@ -45,6 +46,15 @@ services:
       - ./secrets/livekit_secret:/secrets/livekit_secret:ro
       - ./secrets/lk-jwt-lilinav-registration.yaml:/secrets/registration.yaml:ro
     networks: [lilinav]
+
+  wg-relay:
+    build: ./wg
+    container_name: wg-relay
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    volumes:
+      - ./secrets/wg:/etc/wireguard:ro
 
 networks:
   matrix:
