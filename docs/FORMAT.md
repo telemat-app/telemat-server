@@ -160,3 +160,5 @@ Settings that should follow you to every device:
 | `server_transcription` | Send audio to the homeserver's speech-to-text, which works on it unencrypted: voice and video messages of encrypted rooms, and the user's own voice in calls. Off by default; the apps ask before turning it on. |
 | `send_voice_transcript` | After a voice or video message, offer its text, to change, send as a second message or not send. Off by default; in encrypted rooms it needs `server_transcription`. |
 | `photo_groups` | How albums are shown: `auto` (WhatsApp albums of more than 10 collapsed), `gallery` (every item) or `collapsed`. |
+| `transcription_languages` | ISO 639-1 codes of the languages the user's voice messages are in, e.g. `["uk", "en"]`: speech is taken to be in the likeliest of them. Empty or missing: any language. |
+| `transcription_excluded` | Codes of languages speech is never taken to be in, e.g. `["ru"]`, so Ukrainian isn't written as Russian. |

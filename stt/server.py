@@ -1,6 +1,7 @@
 """Speech-to-text for voice messages: faster-whisper on the GPU, for users of this Matrix server only.
 
-POST /transcribe with the audio file as the body and the user's Matrix access token as a Bearer token.
+POST /transcribe with the audio file as the body and the user's Matrix access token as a Bearer token. Optional
+headers X-Stt-Languages and X-Stt-Exclude, comma-separated ISO 639-1 codes, limit the languages it's taken to be in.
 Returns {"text": ..., "language": ...}.
 """
 import asyncio, hmac, os, subprocess, tempfile, time
@@ -50,8 +51,26 @@ def decode(path: str) -> np.ndarray:
     return np.frombuffer(pcm, dtype=np.float32)
 
 
-def transcribe_file(path: str) -> dict:
-    segments, info = model.transcribe(decode(path), beam_size=5, vad_filter=True)
+def pick_language(audio: np.ndarray, languages: set[str], excluded: set[str]) -> str | None:
+    """The likeliest language the user allows: one of [languages] if they listed any, never one [excluded]. So
+    Ukrainian isn't written as Russian, a close language Whisper takes it for at times."""
+    if not languages and not excluded:
+        return None
+    _, _, probabilities = model.detect_language(audio, vad_filter=True, language_detection_segments=3)
+    for language, _ in sorted(probabilities, key=lambda lp: -lp[1]):
+        if language not in excluded and (not languages or language in languages):
+            return language
+    return None
+
+
+def codes(header: str) -> set[str]:
+    return {c.strip().lower() for c in header.split(",") if c.strip()}
+
+
+def transcribe_file(path: str, languages: set[str], excluded: set[str]) -> dict:
+    audio = decode(path)
+    language = pick_language(audio, languages, excluded)
+    segments, info = model.transcribe(audio, beam_size=5, vad_filter=True, language=language)
     return {"text": " ".join(s.text.strip() for s in segments).strip(), "language": info.language}
 
 
@@ -66,7 +85,9 @@ async def transcribe(request: web.Request) -> web.Response:
         f.flush()
         started = time.time()
         async with lock:  # one transcription at a time on the GPU
-            result = await asyncio.to_thread(transcribe_file, f.name)
+            result = await asyncio.to_thread(transcribe_file, f.name,
+                                             codes(request.headers.get("X-Stt-Languages", "")),
+                                             codes(request.headers.get("X-Stt-Exclude", "")))
     print(f"transcribed {len(data)} bytes in {time.time() - started:.1f}s ({result['language']})")
     return web.json_response(result)
 

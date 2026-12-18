@@ -77,6 +77,29 @@ class TranscriptCache:
             self._db.commit()
 
 
+# Telemat's settings, which follow the account: the languages its voice messages are in, e.g.
+# {"transcription_languages": ["uk", "en"], "transcription_excluded": ["ru"]}.
+SETTINGS_TYPE = "app.telemat.settings"
+
+
+async def _language_headers(api: ModuleApi, user_ids) -> dict:
+    """The languages to transcribe in for these users: those of the first with a choice. The bridges' users have none."""
+    for user_id in user_ids:
+        try:
+            content = await api.account_data_manager.get_global(user_id, SETTINGS_TYPE)
+        except Exception:
+            continue
+        if not content:
+            continue
+        def joined(key):
+            value = content.get(key)
+            return ",".join(c for c in value if isinstance(c, str)) if isinstance(value, list) else ""
+        headers = {"X-Stt-Languages": joined("transcription_languages"), "X-Stt-Exclude": joined("transcription_excluded")}
+        if any(headers.values()):
+            return {k: v for k, v in headers.items() if v}
+    return {}
+
+
 class AutoTranscriber:
     """Transcribes voice and video messages as they arrive, one at a time and the newest first, from the media store."""
 
@@ -86,7 +109,7 @@ class AutoTranscriber:
         self._url = url
         self._secret = secret
         self._media_store_path = media_store_path.rstrip("/")
-        self._queue: list[tuple[int, str, str, str]] = []
+        self._queue: list[tuple[int, str, str, str, dict]] = []
         self._queued: set[str] = set()
         self._wakeup = threading.Condition()
         threading.Thread(target=self._run, name="stt-auto-transcriber", daemon=True).start()
@@ -106,9 +129,14 @@ class AutoTranscriber:
         if not isinstance(url, str) or size > MAX_AUDIO_BYTES:
             return
         mimetype = content.get("info", {}).get("mimetype") or "application/octet-stream"
+        try:
+            local_users = await self._api._store.get_local_users_in_room(event.room_id)
+        except Exception:
+            local_users = []
+        languages = await _language_headers(self._api, local_users)
         with self._wakeup:
             self._queued.add(event.event_id)
-            heapq.heappush(self._queue, (-event.origin_server_ts, event.event_id, url, mimetype))
+            heapq.heappush(self._queue, (-event.origin_server_ts, event.event_id, url, mimetype, languages))
             self._wakeup.notify()
 
     def _media_path(self, url: str) -> str | None:
@@ -124,7 +152,7 @@ class AutoTranscriber:
             with self._wakeup:
                 while not self._queue:
                     self._wakeup.wait()
-                _, event_id, url, mimetype = heapq.heappop(self._queue)
+                _, event_id, url, mimetype, languages = heapq.heappop(self._queue)
             try:
                 if self._cache.get(event_id) is not None:
                     continue
@@ -136,7 +164,7 @@ class AutoTranscriber:
                 if len(body) > MAX_AUDIO_BYTES:
                     continue
                 req = urllib.request.Request(self._url, data=body, method="POST", headers={
-                    "Content-Type": mimetype, "X-Stt-Secret": self._secret})
+                    "Content-Type": mimetype, "X-Stt-Secret": self._secret, **languages})
                 with urllib.request.urlopen(req, timeout=300) as resp:
                     self._cache.put(event_id, json.loads(resp.read()))
             except FileNotFoundError:
@@ -192,8 +220,11 @@ class ProxyResource(DirectServeJsonResource):
         self._cache = cache
 
     async def _async_render_POST(self, request):
+        languages = {}
         if self._require_auth:
-            await self._api.get_user_by_req(request)
+            requester = await self._api.get_user_by_req(request)
+            if self._cache:
+                languages = await _language_headers(self._api, [requester.user.to_string()])
         event_id = request.getHeader("X-Event-Id") if self._cache else None
         if event_id and not await _is_plain(self._api, event_id):
             event_id = None
@@ -206,13 +237,13 @@ class ProxyResource(DirectServeJsonResource):
         content_type = (request.getHeader("X-Rageshake-Content-Type") or request.getHeader("Content-Type")
                         or "application/octet-stream")
         auth = request.getHeader("Authorization") or ""
-        code, result = await self._api.defer_to_thread(self._forward, body, content_type, auth)
+        code, result = await self._api.defer_to_thread(self._forward, body, content_type, auth, languages)
         if event_id and code == 200 and "text" in result:
             self._cache.put(event_id, result)
         return code, result
 
-    def _forward(self, body: bytes, content_type: str, auth: str):
-        headers = {"Content-Type": content_type}
+    def _forward(self, body: bytes, content_type: str, auth: str, languages: dict):
+        headers = {"Content-Type": content_type, **languages}
         if auth:
             headers["Authorization"] = auth
         req = urllib.request.Request(self._url, data=body, method="POST", headers=headers)
