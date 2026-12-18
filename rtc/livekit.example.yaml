@@ -2,9 +2,10 @@
 port: 7880
 bind_addresses: [""]
 rtc:
-  tcp_port: 7881
-  # One UDP port for all media, simpler to forward than a range.
-  udp_port: 7882
+  # Media on 443 (TCP and UDP), which networks that block other ports still let through; the relay forwards 443 to
+  # the host ports 7443/tcp and 7882/udp published in docker-compose.yml.
+  tcp_port: 443
+  udp_port: 443
   # Behind CGNAT: clients reach media through the relay (wg-relay); with a public IP, use_external_ip: true instead.
   use_external_ip: false
   node_ip: 2.29.46.96
