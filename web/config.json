@@ -46,7 +46,5 @@
         "welcome_url": "/telemat/welcome.html"
     },
     "custom_translations_url": "/telemat-naming.json",
-    "element_call": {
-        "use_exclusively": true
-    }
+    "element_call": {"use_exclusively": false}
 }
