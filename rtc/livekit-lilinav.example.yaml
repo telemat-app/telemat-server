@@ -1,0 +1,22 @@
+# LiveKit SFU for lilinav.com's Matrix calls; tokens come from lk-jwt-lilinav. Separate from sevahul.com's (see
+# livekit.yaml.tmpl).
+port: 7880
+bind_addresses: [""]
+rtc:
+  # The relay has one 443, taken by sevahul.com's SFU, so this one's media is on 7881/tcp and 7882/udp.
+  tcp_port: 7881
+  udp_port: 7882
+  # Behind CGNAT: clients reach media through the Hetzner relay (wg-relay).
+  use_external_ip: false
+  node_ip: 2.29.46.96
+room:
+  # Only lk-jwt-service creates rooms.
+  auto_create: false
+keys:
+  lilinav: SECRET
+webhook:
+  api_key: lilinav
+  urls:
+    - http://lk-jwt-lilinav:8080/sfu_webhook
+logging:
+  level: info

@@ -1,7 +1,8 @@
-# Matrix calls (Element Call / MatrixRTC) for sevahul.com and lilinav.com: one LiveKit SFU, one lk-jwt-service per
+# Matrix calls (Element Call / MatrixRTC) for sevahul.com and lilinav.com: one LiveKit SFU and one lk-jwt-service per
 # homeserver (an application service its Synapse forwards /rtc/livekit/* to). Signalling goes through the Cloudflare
-# tunnels (rtc.telemat.app, rtc.lilinav.com -> livekit:7880). Media (TCP and UDP 443) comes through a WireGuard
-# tunnel from the Hetzner relay 2.29.46.96, since this connection is behind the provider's NAT (CGNAT).
+# tunnels (rtc.telemat.app -> livekit:7880, rtc.lilinav.com -> livekit-lilinav:7880). Media (sevahul.com: TCP and UDP
+# 443; lilinav.com: TCP 7881, UDP 7882) comes through a WireGuard tunnel from the Hetzner relay 2.29.46.96, since this
+# connection is behind the provider's NAT (CGNAT).
 services:
   livekit:
     image: livekit/livekit-server:latest
@@ -12,8 +13,21 @@ services:
       - ./secrets/livekit.yaml:/etc/livekit.yaml:ro
     ports:
       - "7443:443/tcp"
-      - "7882:443/udp"
+      - "7444:443/udp"
     networks: [matrix, lilinav]
+
+  # lilinav.com's own SFU: one shared by both servers breaks calls between them (see livekit.yaml.tmpl).
+  livekit-lilinav:
+    image: livekit/livekit-server:latest
+    container_name: livekit-lilinav
+    command: --config /etc/livekit.yaml
+    restart: unless-stopped
+    volumes:
+      - ./secrets/livekit-lilinav.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    networks: [lilinav]
 
   lk-jwt-sevahul:
     image: ghcr.io/element-hq/lk-jwt-service:latest
@@ -37,13 +51,13 @@ services:
     restart: unless-stopped
     environment:
       LIVEKIT_URL: wss://rtc.lilinav.com
-      LIVEKIT_KEY: telemat
+      LIVEKIT_KEY: lilinav
       LIVEKIT_SECRET_FROM_FILE: /secrets/livekit_secret
       LIVEKIT_HS_SERVER_NAME: lilinav.com
       LIVEKIT_AS_REGISTRATION_FILE: /secrets/registration.yaml
       LIVEKIT_CS_API_URL_OVERRIDES: lilinav.com=http://lilinav-synapse:8008
     volumes:
-      - ./secrets/livekit_secret:/secrets/livekit_secret:ro
+      - ./secrets/livekit_secret_lilinav:/secrets/livekit_secret:ro
       - ./secrets/lk-jwt-lilinav-registration.yaml:/secrets/registration.yaml:ro
     networks: [lilinav]
 
