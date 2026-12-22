@@ -87,7 +87,7 @@
                     <a class="button primary" href="obtainium://add/https://github.com/telemat-app/telemat-android">Add to Obtainium</a>
                     <a class="button" href="https://github.com/telemat-app/telemat-android/releases/latest">Download the APK</a>
                 </div>
-                <p class="note">No iPhone app yet: use the web version on a computer.</p>
+                <p class="note">No iPhone app yet: on an iPhone, open telemat.app in Safari.</p>
             </div>
         </div>
     </section>
@@ -107,10 +107,10 @@
     </footer>
 </main>
 <script>
-    // Element Web sends phones here; this lets it open the full web app instead, for this tab.
+    // Element Web sends Android phones here; this lets it open the full web app instead, from now on on this device.
     document.getElementById("web_version").addEventListener("click", function (e) {
         e.preventDefault();
-        try { sessionStorage.setItem("skip_mobile_redirect", "true"); } catch (err) {}
+        try { sessionStorage.setItem("skip_mobile_redirect", "true"); localStorage.setItem("skip_mobile_redirect", "true"); } catch (err) {}
         window.location.href = "../";
     });
 </script>

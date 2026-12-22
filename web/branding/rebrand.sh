@@ -13,6 +13,7 @@ cp /tmp/branding/logo.svg /tmp/branding/logo-wordmark.svg /tmp/branding/backgrou
 sed -i \
     -e 's#<title>Element</title>#<title>Telemat</title>#' \
     -e 's#<meta name="application-name" content="Element">#<meta name="application-name" content="Telemat">#' \
+    -e 's#<meta name="apple-mobile-web-app-title" content="Element">#<meta name="apple-mobile-web-app-title" content="Telemat">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">#' \
     -e 's#https://app.element.io/themes/element/img/logos/opengraph.png#https://telemat.app/vector-icons/1024.png#' \
     index.html
 sed -i -e 's#"name": "Element"#"name": "Telemat"#' -e 's#"short_name": "Element"#"short_name": "Telemat"#' -e 's#"theme_color": "\#76CFA6"#"theme_color": "\#111418"#' manifest.json
@@ -31,3 +32,7 @@ grep -q "matrix.telemat.app" /etc/nginx/templates/default.conf.template
 # The accounts' old addresses (2.telemat.app...): every account now runs at telemat.app.
 sed -i 's#^    error_page#    if ($host ~ "^[2-6]\\.telemat\\.app$") {\n        return 301 https://telemat.app$request_uri;\n    }\n\n    error_page#' /etc/nginx/templates/default.conf.template
 grep -q "return 301 https://telemat.app" /etc/nginx/templates/default.conf.template
+# The service worker must never come from a cache: Cloudflare keeps .js files for hours, and an old worker that
+# fails stops every picture loading.
+sed -i 's#^    error_page#    location = /sw.js {\n        add_header Cache-Control "no-cache";\n    }\n\n    error_page#' /etc/nginx/templates/default.conf.template
+grep -q "location = /sw.js" /etc/nginx/templates/default.conf.template
