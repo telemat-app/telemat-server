@@ -101,8 +101,10 @@ class TabLogoutResource(DirectServeJsonResource):
 class Mas:
     """MAS's admin API, as the client given (client credentials, scope urn:mas:admin)."""
 
-    def __init__(self, url: str, client_id: str, client_secret: str):
+    def __init__(self, url: str, client_id: str, client_secret: str, failed: str = "Couldn't sign in the tab"):
         self._url = url
+        # What the caller is told when MAS can't be asked.
+        self._failed = failed
         self._basic = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
         self._token = ""
         self._token_expires = 0.0
@@ -129,6 +131,13 @@ class Mas:
         for session in sessions:
             self._request("POST", f"/api/admin/v1/personal-sessions/{session['id']}/revoke")
         return bool(sessions)
+
+    def new_registration_token(self, uses: int, expires_at: str) -> str:
+        """A code to sign up with, see invites.py."""
+        token = self._request(
+            "POST", "/api/admin/v1/user-registration-tokens", {"usage_limit": uses, "expires_at": expires_at}
+        )
+        return token["data"]["attributes"]["token"]
 
     def _admin_token(self) -> str:
         if time.time() < self._token_expires - 30:
@@ -157,7 +166,7 @@ class Mas:
                 return json.loads(resp.read() or b"{}")
         except urllib.error.HTTPError as e:
             logger.warning("MAS admin API %s %s: %s %s", method, path, e.code, e.read()[:300])
-            raise SynapseError(502, "Couldn't sign in the tab", "M_UNKNOWN")
+            raise SynapseError(502, self._failed, "M_UNKNOWN")
         except OSError as e:
             logger.warning("MAS admin API unreachable: %s", e)
-            raise SynapseError(502, "Couldn't sign in the tab", "M_UNKNOWN")
+            raise SynapseError(502, self._failed, "M_UNKNOWN")

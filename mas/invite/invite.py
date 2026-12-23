@@ -3,6 +3,9 @@
 Served at auth.telemat.app/register, in place of MAS's own page (see ../../web/cloudflared-config.yml). A valid code is
 kept in a cookie, which MAS's token step fills in by itself (../image/pages). MAS still checks the code: this only
 spares people going through Google to learn that they need one.
+
+An invite link is this page with ?code=...: the code is filled in. The sign-up is then started from the web app (APP_URL),
+so that people end up in it, signed in; it comes back here with the code in the cookie, and goes straight on.
 """
 import base64
 import html
@@ -14,17 +17,23 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAS_ADMIN = os.environ.get("MAS_ADMIN", "http://mas:8082")
 CLIENT_ID = os.environ["ADMIN_CLIENT_ID"]
 CLIENT_SECRET = open(os.environ.get("ADMIN_SECRET_FILE", "/run/admin-client-secret")).read().strip()
+# Where a sign-up that no app started is started from.
+APP_URL = os.environ.get("APP_URL", "https://telemat.app/#/register?invited=1")
+APP_LOGIN_URL = os.environ.get("APP_LOGIN_URL", "https://telemat.app/#/login")
 # "<MAS provider id>=<name>", comma-separated.
 PROVIDERS = [p.split("=", 1) for p in os.environ["PROVIDERS"].split(",")]
 
 COOKIE_SECONDS = 3600
 ULID = re.compile(r"[0-9A-Z]{26}")
 CODE = re.compile(r"[A-Za-z0-9._~-]{1,128}")
+# Browsers inside other apps, where Google refuses to sign people in.
+IN_APP = re.compile(r"FBAN|FBAV|FB_IAB|Instagram|; wv\)")
 
 # Wrong codes per address, within the window.
 MAX_WRONG, WRONG_WINDOW = 10, 600
@@ -37,7 +46,7 @@ PAGE = """<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
-<title>Create an account · Telemat</title>
+<title>%(title)s</title>
 <style>
 :root { --bg: #fff; --text: #14181f; --muted: #5c6370; --line: #8d96a3; --accent: #14181f; --accent-text: #fff; --error: #c5221f; }
 @media (prefers-color-scheme: dark) {
@@ -62,12 +71,12 @@ a { color: var(--text); }
 <main>
 <header>
 <img src="https://telemat.app/telemat/logo.svg" alt="" />
-<h1>Create an account</h1>
-<p>Telemat is invite-only for now. Enter your invite code first.</p>
+<h1>%(title)s</h1>
+<p>%(intro)s</p>
 </header>
 <form method="POST">
 <label for="code">Invite code</label>
-<input id="code" name="code" value="%(code)s" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus%(invalid)s />
+<input id="code" name="code" value="%(code)s" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required%(attributes)s />
 %(error)s
 %(buttons)s
 </form>
@@ -129,18 +138,65 @@ class Handler(BaseHTTPRequestHandler):
                 after["id"] = query["id"]
         return (link if ULID.fullmatch(link) else None), ("?" + urllib.parse.urlencode(after) if after else "")
 
-    def page(self, status: int = 200, code: str = "", error: str = "") -> None:
+    def query(self, key: str) -> str:
+        return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get(key, "").strip()
+
+    def cookie_code(self) -> str:
+        try:
+            cookie = SimpleCookie(self.headers.get("Cookie", "")).get("telemat_invite")
+        except CookieError:
+            return ""
+        return cookie.value if cookie else ""
+
+    def check(self, code: str, typed: bool = True) -> tuple[int, str] | None:
+        """What's wrong with a code, as a status and in words: None for a valid one."""
+        address = self.headers.get("Cf-Connecting-Ip") or self.client_address[0]
+        if too_many_wrong(address):
+            return 429, "Too many wrong codes. Try again in 10 minutes."
+        try:
+            valid = bool(CODE.fullmatch(code)) and is_valid(code)
+        except (urllib.error.URLError, OSError, KeyError, ValueError) as e:
+            self.log_error("Couldn't check a code: %r", e)
+            return 503, "Couldn't check the code right now. Try again in a minute."
+        if valid:
+            return None
+        if typed:
+            note_wrong(address)
+        return 422, "This invite code isn't valid: it's mistyped, expired or already used."
+
+    def redirect(self, location: str, code: str | None = None) -> None:
+        self.send_response(303)
+        if code:
+            # Not HttpOnly: MAS's token page reads it.
+            self.send_header("Set-Cookie", f"telemat_invite={code}; Path=/; Max-Age={COOKIE_SECONDS}; Secure; SameSite=Lax")
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_request(self, code="-", size="-") -> None:
+        # Without the query: an invite link has its code there.
+        self.log_message('"%s %s" %s', self.command, urllib.parse.urlsplit(self.path).path, code)
+
+    def page(self, status: int = 200, code: str = "", error: str = "", invited: bool = False) -> None:
         link, after = self.params()
+        intro = "Telemat is invite-only for now. Enter your invite code first."
+        if invited:
+            intro = "Your Telegram, WhatsApp, Instagram, Messenger and Signal chats in one app. Your invite code is filled in."
+        if IN_APP.search(self.headers.get("User-Agent", "")):
+            intro += " First open this page in your browser, from this app's menu: Google doesn't allow signing in here."
         choices = [("", "Continue")] if link else [(id_, f"Continue with {name}") for id_, name in PROVIDERS]
         body = (PAGE % {
+            "title": "You're invited to Telemat" if invited else "Create an account",
+            "intro": html.escape(intro),
             "code": html.escape(code),
-            "invalid": ' aria-invalid="true" aria-describedby="error"' if error else "",
+            "attributes": ' autofocus aria-invalid="true" aria-describedby="error"' if error else "" if invited else " autofocus",
             "error": f'<p class="error" id="error" role="alert">{html.escape(error)}</p>' if error else "",
             "buttons": "\n".join(
                 f'<button name="provider" value="{html.escape(id_)}">{html.escape(label)}</button>'
                 for id_, label in choices
             ),
-            "login": html.escape("/login" + after),
+            "login": html.escape("/login" + after if link or after else APP_LOGIN_URL),
         }).encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -152,6 +208,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_GET(self) -> None:
+        link, after = self.params()
+        invite = self.query("code")
+        if invite:
+            wrong_code = self.check(invite)
+            return self.page(wrong_code[0], invite, wrong_code[1]) if wrong_code else self.page(code=invite, invited=True)
+        # Back from the app with a code entered a moment ago: on to the only choice there is.
+        code = self.cookie_code()
+        if after and not link and len(PROVIDERS) == 1 and code and self.check(code, typed=False) is None:
+            return self.redirect(f"/upstream/authorize/{PROVIDERS[0][0]}{after}", code)
         self.page()
 
     do_HEAD = do_GET
@@ -163,28 +228,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.page(413, error="That's too long for an invite code.")
         form = dict(urllib.parse.parse_qsl(self.rfile.read(length).decode("utf-8", "replace")))
         code = form.get("code", "").strip()
-        address = self.headers.get("Cf-Connecting-Ip") or self.client_address[0]
-        if too_many_wrong(address):
-            return self.page(429, code, "Too many wrong codes. Try again in 10 minutes.")
-        try:
-            valid = bool(CODE.fullmatch(code)) and is_valid(code)
-        except (urllib.error.URLError, OSError, KeyError, ValueError) as e:
-            self.log_error("Couldn't check a code: %r", e)
-            return self.page(503, code, "Couldn't check the code right now. Try again in a minute.")
-        if not valid:
-            note_wrong(address)
-            return self.page(422, code, "This invite code isn't valid: it's mistyped, expired or already used.")
+        wrong_code = self.check(code)
+        if wrong_code:
+            return self.page(wrong_code[0], code, wrong_code[1])
 
         link, after = self.params()
+        if link:
+            return self.redirect(f"/upstream/link/{link}", code)
+        if not after:
+            return self.redirect(APP_URL, code)
         ids = [id_ for id_, _ in PROVIDERS]
         provider = form.get("provider") if form.get("provider") in ids else ids[0]
-        self.send_response(303)
-        # Not HttpOnly: MAS's token page reads it.
-        self.send_header("Set-Cookie", f"telemat_invite={code}; Path=/; Max-Age={COOKIE_SECONDS}; Secure; SameSite=Lax")
-        self.send_header("Location", f"/upstream/link/{link}" if link else f"/upstream/authorize/{provider}{after}")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self.redirect(f"/upstream/authorize/{provider}{after}", code)
 
 
 if __name__ == "__main__":

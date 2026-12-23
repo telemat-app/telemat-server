@@ -68,6 +68,17 @@ policy:
   data:
     admin_clients:
     - 01JTE1EMATADM0000000000000
+    # Names that new accounts can't take. Existing accounts keep theirs, and the admin API can still make them.
+    registration:
+      banned_usernames:
+        regexes:
+        # Names that speak for the server, also as a part of the name: admin, admin2, telemat-support, john.admin.
+        - '(^|[._=/+-])(admins?|administrators?|sysadmins?|superadmin|root|superuser|moderators?|supports?|helpdesk|security|abuse|postmaster|hostmaster|webmaster|official|staff|telemat|matrix|synapse|element|sevahul)[0-9]*([._=/+-]|$)'
+        # Role and technical names, only as the whole name: info, info1, no-reply.
+        - '^(info|information|contact|contacts|hello|help|helpcenter|service|services|customerservice|office|team|sales|marketing|billing|payments?|invoices?|accounts?|accounting|finance|legal|privacy|gdpr|dpo|compliance|press|media|pr|hr|jobs|careers?|recruiting|feedback|newsletter|news|announcements?|notices?|notifications?|alerts?|noreply|no[._-]reply|donotreply|do[._-]not[._-]reply|mail|email|mailer|mailer[._-]daemon|daemon|bounces?|spam|phishing|trust|safety|verify|verification|mods?|owner|operators?|ops|noc|dns|ssl|ca|it|dev|devs|developers?|devops|engineering|system|server|servernotices?|server[._-]notices?|host|localhost|network|status|monitor|monitoring|backup|database|db|www|web|website|ftp|sftp|ssh|smtp|imap|pop3?|api|app|apps|auth|login|logout|signin|signup|register|registration|password|settings|profile|user|users|username|usernames|guest|guests|anonymous|anon|nobody|none|null|undefined|unknown|everyone|everybody|all|here|channel|room|rooms|bot|bots|test|tests|tester|testing|demo|example|default|public|private|internal)[0-9]*$'
+        # The bridges' people and bots, and names that would pass for them.
+        - '^(telegram|whatsapp|instagram|messenger|facebook|meta|signal|google|apple|discord|slack)([._=/+-]?bot)?[0-9]*$'
+        - '^(telegram|whatsapp|instagram|messenger|facebook|meta|signal)[._=/+-]'
 clients:
 - client_id: 01JTE1EMATADM0000000000000
   client_auth_method: client_secret_basic

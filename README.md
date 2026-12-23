@@ -10,6 +10,7 @@ Secrets are never stored here: everything reads them at runtime (`.env` files, t
 | `synapse-modules/stt_proxy.py` | Speech-to-text for voice and video messages, with a transcript cache and automatic transcription; rageshake and WhatsApp-bridge endpoints reached through the homeserver's address |
 | `synapse-modules/batch_send.py` | Batch sending for the bridges (Beeper's API, which Synapse lacks): older messages from the phone put before a chat's history |
 | `synapse-modules/archive_quiet.py` | Push rules: archived chats stay quiet, reactions to your own messages notify |
+| `synapse-modules/invites.py` | Invite links to the homeserver, made by its admins from the apps; needs `tab_login.py` next to it |
 | `synapse-modules/typing_repeat.py` | "typing" passed on again while someone keeps typing, as on Telegram, so a missed "stopped" can't leave it on |
 | `stt/` | faster-whisper service the module talks to (GPU) |
 | `rageshake/` | Bug report server for the apps |
