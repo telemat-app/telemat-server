@@ -1,7 +1,7 @@
 """App services next to Synapse, reached through the homeserver's own address.
 
 - /_synapse/client/stt/transcribe: speech-to-text for voice and video messages (whisper-stt). Needs a logged-in user.
-  With an X-Event-Id header, the text is cached for the event, and a cached text is returned without transcribing;
+  With an X-Event-Id header, or ?event_id= from browsers (Synapse's CORS doesn't allow them the header), the text is cached for the event, and a cached text is returned without transcribing;
   not for encrypted events: the server keeps no text of what was sent encrypted (the audio is only held while
   Whisper works on it).
 - /_synapse/client/stt/transcript?event_id=...: the cached text of a voice message, 404 when there is none (yet), for
@@ -225,7 +225,8 @@ class ProxyResource(DirectServeJsonResource):
             requester = await self._api.get_user_by_req(request)
             if self._cache:
                 languages = await _language_headers(self._api, [requester.user.to_string()])
-        event_id = request.getHeader("X-Event-Id") if self._cache else None
+        asked = request.args.get(b"event_id", [b""])[0].decode(errors="replace")
+        event_id = (request.getHeader("X-Event-Id") or asked) if self._cache else None
         if event_id and not await _is_plain(self._api, event_id):
             event_id = None
         if event_id and (cached := self._cache.get(event_id)) is not None:

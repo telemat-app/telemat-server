@@ -16,8 +16,29 @@ sed -i \
     -e 's#<meta name="apple-mobile-web-app-title" content="Element">#<meta name="apple-mobile-web-app-title" content="Telemat">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">#' \
     -e 's#https://app.element.io/themes/element/img/logos/opengraph.png#https://telemat.app/vector-icons/1024.png#' \
     index.html
-sed -i -e 's#"name": "Element"#"name": "Telemat"#' -e 's#"short_name": "Element"#"short_name": "Telemat"#' -e 's#"theme_color": "\#76CFA6"#"theme_color": "\#111418"#' manifest.json
 grep -q '<title>Telemat</title>' index.html
+# The installed app's icon: "maskable" for launchers that cut it into their own shape (Android), round for the others.
+# Without a maskable one, Firefox puts the square on a grey circle.
+cp /tmp/branding/app-*.png vector-icons/
+icons=""
+for size in 192 512; do
+    for shape in maskable round; do
+        purpose=any
+        [ "$shape" = maskable ] && purpose=maskable
+        icons="$icons{\"src\": \"/vector-icons/app-$shape-$size.png\", \"sizes\": \"${size}x$size\", \"type\": \"image/png\", \"purpose\": \"$purpose\"},"
+    done
+done
+cat > manifest.json <<EOF
+{
+    "name": "Telemat",
+    "short_name": "Telemat",
+    "display": "standalone",
+    "theme_color": "#000000",
+    "background_color": "#ffffff",
+    "start_url": "index.html",
+    "icons": [${icons%,}]
+}
+EOF
 
 # Call transcription: listens to the user's own microphone inside Element Call's page, before its scripts run, and hands
 # utterances to Telemat when the user turned it on (call-tap.js).
