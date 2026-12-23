@@ -1,4 +1,5 @@
 {
+    "map_style_url": "https://tiles.openfreemap.org/styles/liberty",
     "default_server_config": {
         "m.homeserver": {
             "base_url": "https://matrix.telemat.app",
