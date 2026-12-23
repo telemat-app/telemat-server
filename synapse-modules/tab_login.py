@@ -8,6 +8,9 @@ out here when the tab is closed.
 - POST /_synapse/client/telemat/tab_login: a new device of the caller's account,
   {"user_id", "device_id", "access_token"}.
 - POST /_synapse/client/telemat/tab_logout: signs out the caller's device, if it's one made here.
+- POST /_synapse/client/telemat/device_logout: signs out other devices of the caller's account,
+  {"device_ids": ["ABC", ...]}. Without MAS an app does it itself (/delete_devices), with MAS only on the account page.
+  GET answers whether it can be asked.
 
 homeserver.yaml:
   modules:
@@ -38,6 +41,9 @@ from synapse.module_api import ModuleApi
 logger = logging.getLogger(__name__)
 
 DEVICE_SCOPE = "urn:matrix:client:device:"
+# Apps that sign in with OAuth may ask for the device by its older name.
+DEVICE_SCOPES = (DEVICE_SCOPE, "urn:matrix:org.matrix.msc2967.client:device:")
+MAX_DEVICES = 200
 TIMEOUT_SECONDS = 10
 
 
@@ -46,6 +52,10 @@ class TabLogin:
         mas = Mas(config["mas_url"].rstrip("/"), config["client_id"], _secret(config))
         api.register_web_resource("/_synapse/client/telemat/tab_login", TabLoginResource(api, mas))
         api.register_web_resource("/_synapse/client/telemat/tab_logout", TabLogoutResource(api, mas))
+        device_mas = Mas(
+            config["mas_url"].rstrip("/"), config["client_id"], _secret(config), failed="Couldn't remove the device"
+        )
+        api.register_web_resource("/_synapse/client/telemat/device_logout", DeviceLogoutResource(api, device_mas))
 
     @staticmethod
     def parse_config(config: dict) -> dict:
@@ -98,6 +108,45 @@ class TabLogoutResource(DirectServeJsonResource):
         return 200, {"signed_out": revoked}
 
 
+class DeviceLogoutResource(DirectServeJsonResource):
+    def __init__(self, api: ModuleApi, mas: "Mas"):
+        super().__init__(clock=getattr(api, "_clock", None))
+        self._api = api
+        self._mas = mas
+
+    async def _async_render_GET(self, request):
+        await self._requester(request)
+        return 200, {}
+
+    async def _async_render_POST(self, request):
+        requester = await self._requester(request)
+        try:
+            body = json.loads(request.content.read())
+        except ValueError:
+            raise SynapseError(400, "Not JSON", "M_NOT_JSON")
+        device_ids = body.get("device_ids") if isinstance(body, dict) else None
+        if (
+            not isinstance(device_ids, list)
+            or not 0 < len(device_ids) <= MAX_DEVICES
+            or not all(isinstance(device_id, str) and device_id for device_id in device_ids)
+        ):
+            raise SynapseError(400, f"device_ids must list 1 to {MAX_DEVICES} devices", "M_INVALID_PARAM")
+        if requester.device_id in device_ids:
+            raise SynapseError(400, "This device signs out by itself", "M_INVALID_PARAM")
+        user_id = requester.user.to_string()
+        await self._api.defer_to_thread(self._mas.end_devices, requester.user.localpart, device_ids)
+        # MAS tells Synapse a little later: gone from the list of devices right away, also those MAS doesn't know.
+        await self._api._hs.get_device_handler().delete_devices(user_id, device_ids)
+        logger.info("Signed out %s of %s, for %s", ", ".join(map(repr, device_ids)), user_id, requester.device_id)
+        return 200, {}
+
+    async def _requester(self, request):
+        requester = await self._api.get_user_by_req(request)
+        if requester.app_service_id is not None or requester.device_id is None:
+            raise SynapseError(403, "Only a signed-in device can sign out others", "M_FORBIDDEN")
+        return requester
+
+
 class Mas:
     """MAS's admin API, as the client given (client credentials, scope urn:mas:admin)."""
 
@@ -131,6 +180,31 @@ class Mas:
         for session in sessions:
             self._request("POST", f"/api/admin/v1/personal-sessions/{session['id']}/revoke")
         return bool(sessions)
+
+    def end_devices(self, localpart: str, device_ids: list[str]) -> None:
+        """Ends every session of the user's devices, whichever way they signed in."""
+        user = self._request("GET", f"/api/admin/v1/users/by-username/{urllib.parse.quote(localpart)}")["data"]["id"]
+        for device_id in device_ids:
+            for scope in DEVICE_SCOPES:
+                filters = {"filter[user]": user, "filter[scope]": scope + device_id, "filter[status]": "active"}
+                for session in self._list("/api/admin/v1/oauth2-sessions", filters):
+                    self._request("POST", f"/api/admin/v1/oauth2-sessions/{session['id']}/finish")
+            self.revoke_device(localpart, device_id)
+        # Sessions of the password sign-in can't be asked for by device.
+        filters = {"filter[user]": user, "filter[status]": "active"}
+        for session in self._list("/api/admin/v1/compat-sessions", filters):
+            if session["attributes"]["device_id"] in device_ids:
+                self._request("POST", f"/api/admin/v1/compat-sessions/{session['id']}/finish")
+
+    def _list(self, path: str, filters: dict) -> list[dict]:
+        found: list[dict] = []
+        page: dict = {"page[first]": 100}
+        while True:
+            data = self._request("GET", f"{path}?{urllib.parse.urlencode({**filters, **page})}")["data"]
+            found += data
+            if len(data) < 100:
+                return found
+            page["page[after]"] = data[-1]["id"]
 
     def new_registration_token(self, uses: int, expires_at: str) -> str:
         """A code to sign up with, see invites.py."""
