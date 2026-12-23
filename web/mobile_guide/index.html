@@ -48,12 +48,6 @@
             background: var(--card); border: 1px solid var(--line); border-radius: 16px;
             padding: 20px; margin-bottom: 14px;
         }
-        .step { display: flex; gap: 14px; }
-        .num {
-            flex: none; width: 28px; height: 28px; border-radius: 50%;
-            border: 1px solid var(--line); display: grid; place-items: center;
-            color: var(--muted); font-size: 14px;
-        }
         h2 { font-size: 18px; margin: 2px 0 6px; }
         p { margin: 0 0 12px; color: var(--muted); }
         .buttons { display: flex; flex-direction: column; gap: 10px; }
@@ -62,13 +56,17 @@
             padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); color: var(--text);
         }
         a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+        a.button.big { padding: 16px; font-size: 18px; border-radius: 999px; }
+        section.web { border-width: 2px; border-color: var(--accent); }
+        .ios-only { display: none; }
+        .ios .ios-only { display: block; }
+        .ios .android-only { display: none; }
         .note { font-size: 14px; margin: 10px 0 0; }
         code { font-size: 15px; color: var(--text); }
-        footer { text-align: center; margin-top: 22px; font-size: 14px; }
-        footer a { color: var(--accent); }
     </style>
 </head>
 <body>
+<script>if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.body.classList.add("ios");</script>
 <main>
     <header>
         <img class="mark" src="/telemat/logo.svg" alt="" />
@@ -77,37 +75,25 @@
         <p class="networks">Telegram · WhatsApp · Instagram · Messenger · Signal</p>
     </header>
 
-    <section>
-        <div class="step">
-            <div class="num">1</div>
-            <div>
-                <h2>Get the Android app</h2>
-                <p>Obtainium installs Telemat and keeps it up to date.</p>
-                <div class="buttons">
-                    <a class="button primary" href="obtainium://add/https://github.com/telemat-app/telemat-android">Add to Obtainium</a>
-                    <a class="button" href="https://github.com/telemat-app/telemat-android/releases/latest">Download the APK</a>
-                </div>
-                <p class="note">No iPhone app yet: on an iPhone, open telemat.app in Safari.</p>
-            </div>
-        </div>
+    <section class="web">
+        <h2>Use Telemat right here</h2>
+        <p>The web app works in your browser, laid out like a phone app. Nothing to install.</p>
+        <a class="button primary big" href="../" id="web_version">Open Telemat</a>
+        <p class="note ios-only">To open it like an app: in Safari, tap Share, then “Add to Home Screen”.</p>
+        <p class="note android-only">To open it like an app: in Chrome, tap ⋮, then “Add to Home screen”.</p>
     </section>
 
-    <section>
-        <div class="step">
-            <div class="num">2</div>
-            <div>
-                <h2>Sign in</h2>
-                <p>Open Telemat and sign in to <code>telemat.app</code> with your account.</p>
-            </div>
+    <section class="android-only">
+        <h2>Or install the Android app</h2>
+        <p>Obtainium installs Telemat and keeps it up to date. Then sign in to <code>telemat.app</code> with your account.</p>
+        <div class="buttons">
+            <a class="button" href="obtainium://add/https://github.com/telemat-app/telemat-android">Add to Obtainium</a>
+            <a class="button" href="https://github.com/telemat-app/telemat-android/releases/latest">Download the APK</a>
         </div>
     </section>
-
-    <footer>
-        <a href="../" id="web_version">Use the web version anyway</a>
-    </footer>
 </main>
 <script>
-    // Element Web sends Android phones here; this lets it open the full web app instead, from now on on this device.
+    // Element Web sends Android phones here; this opens the web app instead, from now on on this device.
     document.getElementById("web_version").addEventListener("click", function (e) {
         e.preventDefault();
         try { sessionStorage.setItem("skip_mobile_redirect", "true"); localStorage.setItem("skip_mobile_redirect", "true"); } catch (err) {}

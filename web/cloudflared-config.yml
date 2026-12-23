@@ -6,7 +6,30 @@ ingress:
     service: http://telemat:80
   - hostname: telemat.app
     service: http://telemat:80
+  # More accounts on the web, one address each (TelematAccounts.ts in the fork).
+  - hostname: 2.telemat.app
+    service: http://telemat:80
+  - hostname: 3.telemat.app
+    service: http://telemat:80
+  - hostname: 4.telemat.app
+    service: http://telemat:80
+  - hostname: 5.telemat.app
+    service: http://telemat:80
+  - hostname: 6.telemat.app
+    service: http://telemat:80
   # The homeserver under Telemat's domain: an alias of matrix.sevahul.com, same server and accounts.
   - hostname: matrix.telemat.app
-    service: http://synapse:8008
+    service: http://matrix-proxy:8008
+  # MAS, the homeserver's sign-in.
+  # Signing up starts with the invite code (mas/invite); the later steps, /register/..., are MAS's.
+  - hostname: auth.telemat.app
+    path: ^/register/?$
+    service: http://mas-invite:8080
+  - hostname: auth.telemat.app
+    service: http://mas:8080
+  - hostname: chat.lilinav.com
+    service: http://telemat:80
+  # Matrix calls: the LiveKit SFU's signalling (~/matrix-work/rtc); media goes to the router's forwarded ports.
+  - hostname: rtc.telemat.app
+    service: http://livekit:7880
   - service: http_status:404

@@ -1,11 +1,11 @@
-<!-- Telemat's welcome page (#/welcome), shown by the web app in place of Element's. -->
-<div style="max-width: 420px; margin: 0 auto; padding: 32px 16px; text-align: center; font-family: Inter, system-ui, sans-serif;">
-    <img src="/telemat/logo.svg" alt="" width="72" height="72" />
-    <h1 style="font-size: 30px; margin: 16px 0 4px;">Welcome to Telemat</h1>
-    <p style="color: var(--cpd-color-text-secondary, #5c6370); margin: 0 0 6px;">A Matrix client, with your other chats bridged in</p>
-    <p style="color: var(--cpd-color-text-secondary, #5c6370); font-size: 14px; margin: 0 0 24px;">Telegram · WhatsApp · Instagram · Messenger · Signal</p>
-    <a href="#/login" style="display: block; padding: 12px 16px; border-radius: 12px; background: var(--cpd-color-bg-action-primary-rest, #1b1d22); color: var(--cpd-color-text-on-solid-primary, #fff); font-weight: 600; text-decoration: none;">Sign in</a>
-    <p style="font-size: 14px; margin-top: 20px;">
-        <a href="https://github.com/telemat-app/telemat-android/releases/latest" style="color: var(--cpd-color-text-primary, #1b1d22);">Get the Android app</a>
-    </p>
+<!-- Telemat's welcome page (#/welcome), shown by the web app in place of Element's. Element's sanitizer drops classes
+and most inline styles, so it's styled by _Telemat.pcss (.mx_WelcomePage_body), and a[name] marks what's per platform. -->
+<div>
+    <img src="/telemat/logo.svg" alt="" style="width: 64px; height: 64px;" />
+    <h1>Welcome to Telemat</h1>
+    <p>Your Telegram, WhatsApp, Instagram, Messenger and Signal chats, in one Matrix app</p>
+    <p><a href="#/login">Open Telemat</a></p>
+    <p>Works right here in your browser, nothing to install.</p>
+    <p><a name="telemat-ios">On iPhone: tap Share, then “Add to Home Screen”, to open Telemat like an app.</a></p>
+    <p><a name="telemat-android" href="https://github.com/telemat-app/telemat-android/releases/latest">Or get the Android app</a></p>
 </div>

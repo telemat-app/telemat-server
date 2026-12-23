@@ -15,4 +15,4 @@ import sys,json
 a=json.load(sys.stdin)["data"]["attributes"]
 print("Invite code:", a["token"])
 print("Uses:", a.get("usage_limit"), " valid until:", a.get("expires_at"))
-print("Sign up at https://telemat.app -> Continue -> Continue with Google, then enter the code.")'
+print("Sign up at https://telemat.app -> Open Telemat -> Create Account, enter the code, then continue with Google.")'

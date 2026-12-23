@@ -2,12 +2,28 @@
 # On the Matrix stack's network, next to synapse and its database (database "mas" in synapse-db).
 services:
   mas:
-    image: ghcr.io/element-hq/matrix-authentication-service:latest
+    # MAS with Telemat's pages on top, see image/Dockerfile.
+    image: telemat-mas:1.31.0
+    build: ./image
     container_name: mas
     restart: unless-stopped
     user: "1000:1000"
     command: ["server", "--config", "/config/config.yaml"]
     volumes: ["./config.yaml:/config/config.yaml:ro"]
+    networks: [matrix]
+  # auth.telemat.app/register: asks for the invite code first, then goes on to Google in MAS.
+  mas-invite:
+    image: python:3-alpine
+    container_name: mas-invite
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["python", "-u", "/app/invite.py"]
+    environment:
+      ADMIN_CLIENT_ID: 01JTE1EMATADM0000000000000
+      PROVIDERS: 01JTE1EMATG00G1E0000000000=Google
+    volumes:
+      - ./invite:/app:ro
+      - ./admin-client-secret:/run/admin-client-secret:ro
     networks: [matrix]
   # The homeserver's address: sign-in (login, logout, refresh) to MAS, everything else to Synapse.
   matrix-proxy:
