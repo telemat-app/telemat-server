@@ -19,6 +19,8 @@ which the response gives back for the bridge to keep.
 
 Your own messages come through double puppeting: a sender the app service doesn't have is allowed when the double
 puppeting app service has it (every bridge holds its token anyway), and the event is sent as that app service's.
+These events get the bridge's double puppeting mark, as the ones it sends one by one have: without it, the bridge
+takes them for messages just written in a Matrix app and sends the whole history to the other person again.
 
 homeserver.yaml:
   modules:
@@ -26,6 +28,10 @@ homeserver.yaml:
       config:
         # The ID of the double puppeting app service's registration, "doublepuppet" by default.
         double_puppet_app_service: doublepuppet
+        # The bridges' own names, which they mark their events with, by the ID of their registration; mautrix-<ID> for
+        # those not listed.
+        bridge_names:
+          messenger: mautrix-facebook
 """
 import json
 import logging
@@ -42,13 +48,20 @@ logger = logging.getLogger(__name__)
 MAX_BODY_BYTES = 50 * 1024 * 1024
 # Keys of an event the bridge sets that Synapse fills in itself.
 EVENT_KEYS = ("type", "content", "sender", "state_key")
+# The bridges ignore the events which have their name here, as their own.
+DOUBLE_PUPPET_KEY = "fi.mau.double_puppet_source"
+BRIDGE_NAMES = {"messenger": "mautrix-facebook"}
 
 
 class BatchSend:
     def __init__(self, config: dict, api: ModuleApi):
         api.register_web_resource(
             "/_synapse/client/telemat/batch_send",
-            BatchSendResource(api, config.get("double_puppet_app_service", "doublepuppet")),
+            BatchSendResource(
+                api,
+                config.get("double_puppet_app_service", "doublepuppet"),
+                {**BRIDGE_NAMES, **(config.get("bridge_names") or {})},
+            ),
         )
 
     @staticmethod
@@ -57,10 +70,11 @@ class BatchSend:
 
 
 class BatchSendResource(DirectServeJsonResource):
-    def __init__(self, api: ModuleApi, double_puppet_id: str):
+    def __init__(self, api: ModuleApi, double_puppet_id: str, bridge_names: dict[str, str]):
         super().__init__(clock=getattr(api, "_clock", None))
         self._api = api
         self._double_puppet_id = double_puppet_id
+        self._bridge_names = bridge_names
         hs = api._hs
         self._store = hs.get_datastores().main
         self._storage = hs.get_storage_controllers()
@@ -94,6 +108,10 @@ class BatchSendResource(DirectServeJsonResource):
                 senders[sender] = app_service
             elif double_puppet is not None and double_puppet.is_interested_in_user(sender):
                 senders[sender] = double_puppet
+                event["content"] = {
+                    **(event.get("content") or {}),
+                    DOUBLE_PUPPET_KEY: self._bridge_names.get(app_service.id, f"mautrix-{app_service.id}"),
+                }
             else:
                 raise AuthError(403, f"{sender} isn't a user of the app service")
 
