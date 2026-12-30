@@ -6,7 +6,7 @@ to them, with the user's own token, which the bridges check with the homeserver 
 
 - GET or POST /_synapse/client/telemat/bridge?bridge=<name>&path=/v3/...: the bridge's /_matrix/provision/v3/... for
   the logged-in user, e.g. path=/v3/login/flows, /v3/login/start/<flow>, /v3/login/step/<process>/<step>/<type>,
-  /v3/logins, /v3/logout/<login>. Only /v3/ paths are forwarded.
+  /v3/logins, /v3/logout/<login>; or with parameters, /v3/seva/profile-photos?user=... Only /v3/ paths are forwarded.
 - GET /_synapse/client/telemat/bridges: the bridges there are, {"bridges": ["telegram", ...]}.
 
 homeserver.yaml:
