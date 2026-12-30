@@ -72,13 +72,17 @@ class BridgeResource(DirectServeJsonResource):
     async def _handle(self, request, body: bytes | None):
         requester = await self._api.get_user_by_req(request)
         bridge = _arg(request, "bridge")
-        path = _arg(request, "path")
+        path, _, params = _arg(request, "path").partition("?")
         base = self._bridges.get(bridge)
         if base is None:
             raise SynapseError(404, f"No bridge called {bridge!r}", "M_NOT_FOUND")
         if not path.startswith("/v3/") or ".." in path:
             raise SynapseError(400, "Only the bridge's /v3/ API can be reached", "M_INVALID_PARAM")
-        query = urllib.parse.urlencode({"user_id": requester.user.to_string()})
+        # Whose bridge logins are used is the token's to say, not the app's.
+        query = urllib.parse.urlencode(
+            [("user_id", requester.user.to_string())]
+            + [(key, value) for key, value in urllib.parse.parse_qsl(params) if key.lower() != "user_id"]
+        )
         url = f"{base}/_matrix/provision{urllib.parse.quote(path)}?{query}"
         auth = request.getHeader("Authorization") or ""
         return await self._api.defer_to_thread(_forward, url, body, auth)
