@@ -751,6 +751,8 @@
     var FOOTER_STYLE = "@media (max-width: 430px) {" +
         "[class*='_footer_'] { padding-left: 8px !important; padding-right: 8px !important; }" +
         "[class*='_footer_'] > [class*='_buttons_'] { gap: 8px !important; }" +
+        // Element Call leaves out sharing the screen on the narrowest phones; with these gaps it fits.
+        "[class*='_shareScreen_'] { display: flex !important; }" +
         "}";
 
     function mount() {
