@@ -43,7 +43,9 @@ EOF
 # Call transcription: listens to the user's own microphone inside Element Call's page, before its scripts run, and hands
 # utterances to Telemat when the user turned it on (call-tap.js).
 cp /tmp/branding/call-tap.js telemat/
-sed -i 's#<head>#<head><script src="../../telemat/call-tap.js"></script>#' widgets/element-call/index.html
+# With its hash, as Cloudflare and browsers keep the old one for hours otherwise.
+tap=$(sha256sum telemat/call-tap.js | cut -c1-12)
+sed -i "s#<head>#<head><script src=\"../../telemat/call-tap.js?v=$tap\"></script>#" widgets/element-call/index.html
 grep -q 'telemat/call-tap.js' widgets/element-call/index.html
 
 # telemat.app/.well-known/matrix/client: Matrix clients signing in with "telemat.app" find the homeserver at
