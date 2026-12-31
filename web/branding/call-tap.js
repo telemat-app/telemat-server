@@ -746,7 +746,17 @@
 
     var pressed = false;
 
+    // Element Call's own buttons with the one for the screen don't fit on a narrow phone. Its class names end with a
+    // hash that changes with its version.
+    var FOOTER_STYLE = "@media (max-width: 430px) {" +
+        "[class*='_footer_'] { padding-left: 8px !important; padding-right: 8px !important; }" +
+        "[class*='_footer_'] > [class*='_buttons_'] { gap: 8px !important; }" +
+        "}";
+
     function mount() {
+        var footerStyle = document.createElement("style");
+        footerStyle.textContent = FOOTER_STYLE;
+        document.head.appendChild(footerStyle);
         host = document.createElement("telemat-call-bar");
         root = host.attachShadow({ mode: "open" });
         root.innerHTML = "<style>" + STYLE + '</style><div class="wrap"></div>';
