@@ -14,6 +14,7 @@ Secrets are never stored here: everything reads them at runtime (`.env` files, t
 | `synapse-modules/invites.py` | Invite links to the homeserver, made by its admins from the apps; needs `tab_login.py` next to it |
 | `synapse-modules/typing_repeat.py` | "typing" passed on again while someone keeps typing, as on Telegram, so a missed "stopped" can't leave it on |
 | `synapse-modules/chat_search.py` | Search in a chat by category (photos and videos, files, links, music, voice messages), words and date, for the apps |
+| `synapse-modules/assistant.py` | Translations of messages and summaries of unread ones, from the language model in `assistant/` (llama.cpp on a GPU), for the apps |
 | `stt/` | faster-whisper service the module talks to (GPU) |
 | `rageshake/` | Bug report server for the apps |
 | `whatsapp/`, `bridges/` | Compose files of the bridges (WhatsApp; Instagram, Messenger, Signal), and scripts fixing chat settings and spaces |

@@ -162,3 +162,58 @@ Settings that should follow you to every device:
 | `photo_groups` | How albums are shown: `auto` (WhatsApp albums of more than 10 collapsed), `gallery` (every item) or `collapsed`. |
 | `transcription_languages` | ISO 639-1 codes of the languages the user's voice messages are in, e.g. `["uk", "en"]`: speech is taken to be in the likeliest of them. Empty or missing: any language. |
 | `transcription_excluded` | Codes of languages speech is never taken to be in, e.g. `["ru"]`, so Ukrainian isn't written as Russian. |
+| `undo_send` | Which text messages wait 5 seconds before they're sent, with "Undo": `bridged` (chats on other messengers, the default), `all` or `off`. |
+| `quick_replies` | Texts the user sends often, in their order. |
+| `notify_hours` | When chats notify, by tab (see below). Missing: always. |
+| `server_assistant` | Translations and summaries by the homeserver's language model, which gets the messages unencrypted. `true`: on; `false`: not offered; missing: the apps ask the first time it's used in an encrypted chat. |
+| `assistant_language` | ISO 639-1 code of the language to translate and sum up into. Missing: the app's. |
+
+### `notify_hours`
+
+```json
+{ "all": { "days": [1, 2, 3, 4, 5], "from": "09:00", "to": "18:00" }, "!whatsapp:example.org": { "days": [6, 7], "from": "10:00", "to": "02:00" } }
+```
+
+The keys are the tabs' space IDs, and `all` for the chats in no space that has hours. Days are 1 for Monday to 7 for
+Sunday; times are of the device's clock. An end before the start is on the next day, and belongs to the day it began;
+the same time twice is the whole day. A chat in several spaces with hours notifies when any of them allows it. Calls and
+invitations always notify. The apps apply the hours; the messages still count as unread.
+
+## Reminders: `app.telemat.reminders` account data
+
+Messages to come back to. Account data isn't encrypted, so it says which message, never what's in it:
+
+```json
+{
+  "reminders": { "$event": { "room_id": "!room:example.org", "at": 1798700000000, "created": 1798690000000 } },
+  "no_answer": { "!room:example.org": 1798690000000 }
+}
+```
+
+| Field | |
+| --- | --- |
+| `reminders` | By event ID. `at` is when to remind, in ms; without it the message waits for an answer: the chat is under "Unanswered" until the user replies to it or, in a one-to-one chat with only one such message, writes anything. |
+| `no_answer` | By chat: its messages up to this time need no answer. |
+
+A one-to-one chat is also under "Unanswered" when its last message is the other's, is less than 30 days old and is newer
+than the chat's `no_answer`.
+
+## One person on several messengers: `app.telemat.people` account data
+
+One-to-one chats with the same person are one row in the chat list. Chats whose topic has the same phone number belong
+together by themselves; this has what the user said, which wins:
+
+```json
+{
+  "people": [{ "rooms": ["!telegram:example.org", "!whatsapp:example.org"] }],
+  "separate": [["!signal:example.org", "!whatsapp:example.org"]]
+}
+```
+
+`people` are chats put together by hand. `separate` are pairs that aren't the same person, whatever their numbers say.
+
+## Messages a messenger didn't take
+
+The bridges answer such a message with an `m.notice` of their bot (`bridgebot` of the room's `m.bridge` state):
+`⚠️ Your message was not bridged: <reason>`, or `may not have been` when it isn't known. The apps show it on the message
+itself, with a way to send it again, and hide the notice. Only the bridge's bot is believed.

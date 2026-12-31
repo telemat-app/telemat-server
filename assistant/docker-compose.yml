@@ -1,0 +1,43 @@
+# The language model behind "Translate" and "Catch me up": llama.cpp with Gemma 4 E4B. Not public: the apps reach it
+# through Synapse at /_synapse/client/telemat/{translate,summary} (synapse-modules/assistant.py). It logs no prompts.
+# The model (not in the repository): unsloth/gemma-4-E4B-it-qat-GGUF on Hugging Face, into LLM_MODELS.
+services:
+  telemat-assistant:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: telemat-assistant
+    restart: unless-stopped
+    command:
+      - --model
+      - /models/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "16384"
+      - --parallel
+      - "1"
+      - --n-gpu-layers
+      - all
+      - --reasoning-budget
+      - "0"
+      # The graphics memory is free again for transcribing when nobody asks.
+      - --sleep-idle-seconds
+      - "300"
+      - --no-webui
+    volumes:
+      - ${LLM_MODELS:-/mnt/data/seva/llm-models}:/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - matrix
+
+networks:
+  matrix:
+    name: matrix-stack_default
+    external: true
