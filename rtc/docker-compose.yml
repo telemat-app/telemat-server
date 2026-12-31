@@ -14,7 +14,9 @@ services:
     ports:
       - "7443:443/tcp"
       - "7444:443/udp"
-    networks: [matrix, lilinav]
+    # One network only: LiveKit takes calls on one network's address, and with two Docker may deliver the published ports
+    # to the other one, where callers get no answer (unless their router happens to let LiveKit's packets in).
+    networks: [matrix]
 
   # lilinav.com's own SFU: one shared by both servers breaks calls between them (see livekit.yaml.tmpl).
   livekit-lilinav:
