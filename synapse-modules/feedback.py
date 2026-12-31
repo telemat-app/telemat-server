@@ -37,6 +37,8 @@ from synapse.http.server import DirectServeJsonResource
 from synapse.http.servlet import parse_json_object_from_request
 from synapse.module_api import ModuleApi
 
+from own_threads import run_apart
+
 
 logger = logging.getLogger(__name__)
 
@@ -214,7 +216,7 @@ class AppFeedbackResource(DirectServeJsonResource):
         if app is None:
             raise SynapseError(404, "Unknown app", "M_NOT_FOUND")
         cookie = request.getHeader("Cookie") or ""
-        who = await self._api.defer_to_thread(VERIFIERS[app["kind"]], app, cookie) if cookie else None
+        who = await run_apart(self._api, "feedback", VERIFIERS[app["kind"]], app, cookie) if cookie else None
         if not who:
             raise SynapseError(401, f"Log in to {app['host']} first", "M_UNAUTHORIZED")
         body = parse_json_object_from_request(request)

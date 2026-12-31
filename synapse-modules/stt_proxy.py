@@ -39,6 +39,8 @@ import urllib.request
 from synapse.http.server import DirectServeJsonResource
 from synapse.module_api import ModuleApi
 
+from own_threads import run_apart
+
 
 logger = logging.getLogger(__name__)
 
@@ -238,7 +240,7 @@ class ProxyResource(DirectServeJsonResource):
         content_type = (request.getHeader("X-Rageshake-Content-Type") or request.getHeader("Content-Type")
                         or "application/octet-stream")
         auth = request.getHeader("Authorization") or ""
-        code, result = await self._api.defer_to_thread(self._forward, body, content_type, auth, languages)
+        code, result = await run_apart(self._api, "speech", self._forward, body, content_type, auth, languages)
         if event_id and code == 200 and "text" in result:
             self._cache.put(event_id, result)
         return code, result
@@ -275,7 +277,7 @@ class BridgeResource(DirectServeJsonResource):
         requester = await self._api.get_user_by_req(request)
         url = f"{self._url}?{urllib.parse.urlencode({'user_id': requester.user.to_string()})}"
         auth = request.getHeader("Authorization") or ""
-        return await self._api.defer_to_thread(self._forward, url, body, auth)
+        return await run_apart(self._api, "speech", self._forward, url, body, auth)
 
     @staticmethod
     def _forward(url: str, body: bytes | None, auth: str):

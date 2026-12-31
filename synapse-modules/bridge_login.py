@@ -27,6 +27,8 @@ from synapse.api.errors import SynapseError
 from synapse.http.server import DirectServeJsonResource
 from synapse.module_api import ModuleApi
 
+from own_threads import run_apart
+
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +87,7 @@ class BridgeResource(DirectServeJsonResource):
         )
         url = f"{base}/_matrix/provision{urllib.parse.quote(path)}?{query}"
         auth = request.getHeader("Authorization") or ""
-        return await self._api.defer_to_thread(_forward, url, body, auth)
+        return await run_apart(self._api, "bridges", _forward, url, body, auth)
 
 
 def _arg(request, name: str) -> str:

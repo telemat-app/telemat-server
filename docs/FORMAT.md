@@ -122,14 +122,16 @@ transcribed automatically. Telemat apps show the `text` folded under an "Auto-tr
 
 Each Telemat app transcribes only its own user's voice in a call, and only with `server_transcription` on: Element
 Call's page hands the app the user's utterances (`web/branding/call-tap.js`, which listens to the microphone track the
-call sends, so muting mutes it too, and shows a badge that pauses it). The app shares the texts in the room as hidden
-events, encrypted like any message, about once a minute:
+call sends, so muting mutes it too, and shows how it's going in a bar at the top of the call). The app shares the texts
+in the room as hidden events, encrypted like any message, about every 20 seconds, so the others can read along:
 
 ```json
-{ "segments": [ { "start": 1797451650000, "end": 1797451654000, "text": "shall we start?" } ] }
+{ "segments": [ { "start": 1797451650000, "end": 1797451654000, "text": "shall we start?" } ], "summary": true }
 ```
 
-Once the call is over, the last one to leave (or, if several left together, one of them after a short random wait)
+`summary` is there when this user wants calls summed up (`call_summary`).
+
+Once the call is over, the last one to leave (or, if they don't, one of those who left before, half a minute later)
 posts everyone's parts in order as one message (several, if it's longer than about 30,000 characters):
 
 ```json
@@ -141,6 +143,45 @@ posts everyone's parts in order as one message (several, if it's longer than abo
 ```
 
 Its parts are the `app.telemat.call.transcript` events since the previous transcript message (at most 12 hours back).
+
+With `call_summary` on, the poster's app has the transcript summed up (`POST /_synapse/client/telemat/summary` with
+`"kind": "call"`). The summary stands between the title and the lines, and by itself in `transcript_of.summary`. When
+the poster doesn't use summaries, it follows as a reply to the transcript, from the first (by user ID) of those whose
+transcript events had `summary`.
+
+## Call recordings: `app.telemat.call.recording`
+
+A call is recorded on the device of whoever records it, so it stays end-to-end encrypted. Everyone is told by a notice
+in the chat, which also has:
+
+```json
+{ "msgtype": "m.notice", "body": "🔴 Seva started recording the call", "app.telemat.call.recording": { "state": "started", "device_id": "ABCDEF" } }
+```
+
+At the end comes a hidden event of the type `app.telemat.call.recording` with `{"state": "stopped", "device_id": …}`.
+Who records is shown in the call from these, for devices that are still in it. The recording is a usual video or audio
+message, or a file on the device; a long one is several, each under the homeserver's upload limit.
+
+## Element Call's page and the app
+
+`call-tap.js` draws the bar in the call; the app keeps the settings and does everything outside the page. They talk in
+messages `{"telemat": "<name>", …}`, by `postMessage` on the web, and on Android with
+`TelematCallTap.onMessage(json, base64)` from the page. Binary data is in `data` on the web, in `base64` on Android.
+
+| To the page | |
+|---|---|
+| `call-state` | About once a second and on changes: `transcription`, `languages`, `languageNames`, `summary` (null: not offered), `summaryAsk`, `lines`, `pending`, `failed`, `recording` (`picture`, `to`, `known`), `recorders`, `maxUpload`, `canInvite`. |
+| `call-note` | `text` to show for a moment. |
+| `call-screen` | `state: "ended"`: Android stopped sharing the screen. Its pictures come as JPEG `ArrayBuffer` messages. |
+
+| To the app | |
+|---|---|
+| `call-audio` | An utterance: `wav`, `start`, `end` (Android: `TelematCallTap.onSegment(base64, start, end)`). |
+| `call-set` | `key`, `value`: a setting changed in the call. |
+| `call-recording` | `event`: `start` (`mime`, `picture`, `to`, `width`, `height`), `data` (`part`, binary), `part` (`part`, `duration`: that file is complete), `stop`, `cancel`. |
+| `call-screenshot` | `to`, `width`, `height`, binary (JPEG). |
+| `call-invite` | Invite people to the chat. |
+| `call-screen` | `event`: `start` or `stop` sharing the screen (Android). |
 
 ## Scheduled messages
 
@@ -166,6 +207,8 @@ Settings that should follow you to every device:
 | `quick_replies` | Texts the user sends often, in their order. |
 | `notify_hours` | When chats notify, by tab (see below). Missing: always. |
 | `server_assistant` | Translations and summaries by the homeserver's language model, which gets the messages unencrypted. `true`: on; `false`: not offered; missing: the apps ask the first time it's used in an encrypted chat. |
+| `call_summary` | Sum up calls after they end, with their transcript. Off by default; needs `server_transcription` and `server_assistant`, and is asked about by itself. |
+| `call_recording` | `{"picture": true, "to": "chat"}`: how calls are recorded, `to` the `"chat"` or `"device"`. Missing until the first recording, which asks. |
 | `assistant_language` | ISO 639-1 code of the language to translate and sum up into. Missing: the app's. |
 
 ### `notify_hours`

@@ -24,6 +24,8 @@ from synapse.http.server import DirectServeJsonResource
 from synapse.http.servlet import parse_json_object_from_request
 from synapse.module_api import ModuleApi
 
+from own_threads import run_apart
+
 from tab_login import Mas, TabLogin, _secret
 
 
@@ -67,7 +69,7 @@ class InvitesResource(DirectServeJsonResource):
         body = parse_json_object_from_request(request, allow_empty_body=True)
         uses, days = _number(body, "uses", 1, MAX_USES), _number(body, "days", 14, MAX_DAYS)
         expires = int(time.time()) + days * 86400
-        token = await self._api.defer_to_thread(
+        token = await run_apart(self._api, "sessions",
             self._mas.new_registration_token, uses, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(expires))
         )
         # Not the code itself: whoever has it can sign up.

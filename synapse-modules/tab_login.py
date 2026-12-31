@@ -37,6 +37,8 @@ from synapse.api.errors import SynapseError
 from synapse.http.server import DirectServeJsonResource
 from synapse.module_api import ModuleApi
 
+from own_threads import run_apart
+
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +89,7 @@ class TabLoginResource(DirectServeJsonResource):
         user_id = requester.user.to_string()
         # Like the device IDs Synapse makes.
         device_id = "".join(secrets.choice(string.ascii_uppercase) for _ in range(10))
-        token = await self._api.defer_to_thread(self._mas.new_device, requester.user.localpart, device_id)
+        token = await run_apart(self._api, "sessions", self._mas.new_device, requester.user.localpart, device_id)
         logger.info("Signed in a tab of %s as %s, for %s", user_id, device_id, requester.device_id)
         return 200, {"user_id": user_id, "device_id": device_id, "access_token": token}
 
@@ -102,7 +104,7 @@ class TabLogoutResource(DirectServeJsonResource):
         requester = await self._api.get_user_by_req(request)
         if requester.device_id is None:
             raise SynapseError(400, "No device to sign out", "M_INVALID_PARAM")
-        revoked = await self._api.defer_to_thread(
+        revoked = await run_apart(self._api, "sessions",
             self._mas.revoke_device, requester.user.localpart, requester.device_id
         )
         return 200, {"signed_out": revoked}
@@ -134,7 +136,7 @@ class DeviceLogoutResource(DirectServeJsonResource):
         if requester.device_id in device_ids:
             raise SynapseError(400, "This device signs out by itself", "M_INVALID_PARAM")
         user_id = requester.user.to_string()
-        await self._api.defer_to_thread(self._mas.end_devices, requester.user.localpart, device_ids)
+        await run_apart(self._api, "sessions", self._mas.end_devices, requester.user.localpart, device_ids)
         # MAS tells Synapse a little later: gone from the list of devices right away, also those MAS doesn't know.
         await self._api._hs.get_device_handler().delete_devices(user_id, device_ids)
         logger.info("Signed out %s of %s, for %s", ", ".join(map(repr, device_ids)), user_id, requester.device_id)
