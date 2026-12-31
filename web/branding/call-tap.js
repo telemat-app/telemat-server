@@ -736,7 +736,7 @@
     function sendShot(to) {
         post({ telemat: "call-screenshot", to: to, width: shot.width, height: shot.height }, shot.data);
         closeShot();
-        note(to === "chat" ? "Screenshot sent to the chat" : "Screenshot saved");
+        note(to === "chat" ? "The screenshot is in the chat" : "Screenshot saved");
     }
 
     function closeShot() {
@@ -774,11 +774,20 @@
             ACTIONS[act[0]](act[1]);
             render();
         });
-        root.addEventListener("keydown", function (e) {
+        // Before Element Call, which shrinks the call on Escape; Android's Back button arrives as Escape too.
+        var closing = false;
+        window.addEventListener("keydown", function (e) {
             if (e.key !== "Escape" || !page) return;
+            closing = true;
+            e.stopImmediatePropagation();
             page = null;
             render();
-        });
+        }, true);
+        window.addEventListener("keyup", function (e) {
+            if (e.key !== "Escape" || !closing) return;
+            closing = false;
+            e.stopImmediatePropagation();
+        }, true);
         // Redrawn under the finger, a button wouldn't get its click.
         host.addEventListener("pointerdown", function () { pressed = true; });
         ["pointerup", "pointercancel"].forEach(function (type) {
