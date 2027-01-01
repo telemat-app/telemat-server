@@ -6,7 +6,8 @@ on "Keep deleted messages" (`keep_deleted` in their `app.telemat.settings` accou
 deleted in their chats, which only they can read, and delete for good. In the chat it still shows as deleted. Messages
 that disappear by a chat's timer aren't kept.
 
-- GET /_synapse/client/telemat/deleted: {"on": true}: whether deleted messages are kept for the user
+- GET /_synapse/client/telemat/deleted: {"on": true, "has_copies": true}: whether deleted messages are kept for the user,
+  and whether there are any, which may be from before it was turned off
 - GET /_synapse/client/telemat/deleted?event_id=$…: {"event", "edit", "deleted_by", "deleted_at", "reason"}: the message
   as it was sent, and its last edit, if any, both as events, encrypted if they were. 404 if there's no copy.
 - POST /_synapse/client/telemat/deleted_erase {"event_id": "$…"} or {"all": true}: deletes the user's copies.
@@ -83,7 +84,7 @@ class KeepDeleted:
 
     async def _on_new_event(self, event, _state) -> None:
         if event.type == "m.room.redaction":
-                self._api.run_as_background_process("telemat_keep_deleted", self._keep_safely, event)
+            self._api.run_as_background_process("telemat_keep_deleted", self._keep_safely, event)
 
     async def _keep_safely(self, redaction) -> None:
         try:
@@ -228,6 +229,9 @@ class KeepDeleted:
             "reason": reason,
         }
 
+    def has_copies(self, user_id: str) -> bool:
+        return self._db.execute("SELECT 1 FROM kept_for WHERE user_id = ? LIMIT 1", (user_id,)).fetchone() is not None
+
     def erase(self, user_id: str, event_id: str | None) -> int:
         """Deletes one of the user's copies, or all. Returns how many."""
         which, args = ("user_id = ?", [user_id]) if event_id is None else ("user_id = ? AND event_id = ?", [user_id, event_id])
@@ -254,7 +258,10 @@ class DeletedResource(DirectServeJsonResource):
         requester = await self._api.get_user_by_req(request)
         user_id = requester.user.to_string()
         if not event_id:
-            return 200, {"on": user_id in await self._kept.wanting()}
+            return 200, {
+                "on": user_id in await self._kept.wanting(),
+                "has_copies": self._kept.has_copies(user_id),
+            }
         return 200, self._kept.get(user_id, event_id)
 
 

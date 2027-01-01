@@ -274,6 +274,21 @@ together by themselves; this has what the user said, which wins:
 
 `people` are chats put together by hand. `separate` are pairs that aren't the same person, whatever their numbers say.
 
+## Verifying a device with a code: `app.telemat.verification_code` account data
+
+For when a verification request doesn't reach the other device. A verified device makes a random code of 16 characters of
+Crockford's base 32, encrypts the account's secrets with it, and shows the code. The new device, where it's typed, reads
+them, signs itself and empties the account data, which tells the first one that it's done. Closed or expired, the code is
+withdrawn the same way.
+
+```json
+{ "salt": "…", "iv": "…", "ciphertext": "…", "expires_at": 1798806114474 }
+```
+
+The key is PBKDF2-HMAC-SHA-256 of the code (upper case, no dashes; O is 0, I and L are 1) with the salt and 100,000
+iterations; the cipher AES-256-GCM with the user ID as additional data; the plain text the SDKs' secrets bundle as JSON
+(`cross_signing`, `backup`). Binary values are unpadded base64.
+
 ## Messages a messenger didn't take
 
 The bridges answer such a message with an `m.notice` of their bot (`bridgebot` of the room's `m.bridge` state):
