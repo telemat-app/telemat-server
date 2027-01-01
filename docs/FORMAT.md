@@ -241,16 +241,44 @@ The ornament behind the messages. `wallpaper` is for all chats, `chat_wallpapers
 }
 ```
 
-- `id`: an ornament of `ornaments/make.py`, or `none` for a plain background. One that an app doesn't know is plain.
+- `id`: an ornament of `ornaments/make.py`, or `none` for a plain background. Missing: `persian`. One that an app doesn't
+  know is plain.
+- `hourly`: every hour, the next ornament of the same group takes its turn, except in "Holidays". On unless it's `false`.
+- `since`: the hour `id` was chosen in, counted from 1970 in UTC: in hour `h` it's the ornament `h - since` places after `id`.
 - `strength`: `soft`, `medium` (the default) or `rich`.
 - `holidays`: on the days of a holiday, its ornament takes the place of `wallpaper.id`; on a person's birthday, `korovai`
   does in the chats with them.
+
+### `calm`
+
+What makes the apps calmer, each part off while it's missing:
+
+```json
+{
+  "calm": {
+    "focus": { "on": true, "until": 1798837316336 },
+    "digest": ["09:00", "15:00", "21:00"],
+    "evening": { "from": "21:00", "to": "07:00" },
+    "dots": true,
+    "hide_previews": true
+  }
+}
+```
+
+- `focus`: only favourite chats, and the other chats with the same people, are listed and notify, until `until` (ms) if
+  there is one. Calls still ring.
+- `digest`: groups and channels notify together, with one notification at these times. Mentions and replies to the user
+  come at once.
+- `evening`: between these times the apps have warmer colours, and dots for the unread numbers. Times are the device's own.
+- `dots`: dots for the unread numbers, always. `hide_previews`: the chat list without the last messages.
 
 ### `birthdays`
 
 By the room ID of a one-to-one chat with the person: `"1990-05-17"`, or `"--05-17"` without the year, as in vCards. It
 holds for all the chats with the person (`app.telemat.people`). With `birthday_day_before`, the user is reminded the day
 before too. Nobody but the user's own devices and server sees any of it; account data isn't encrypted.
+The apps can fill in those people show on Telegram: its bridge lists them at `/v3/seva/birthdays`, by room ID, after asking
+Telegram about one person at a time.
 
 ### `notify_hours`
 
