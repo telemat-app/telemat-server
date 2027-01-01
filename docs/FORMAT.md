@@ -230,6 +230,28 @@ Settings that should follow you to every device:
 | `call_recording` | `{"picture": true, "to": "chat"}`: how calls are recorded, `to` the `"chat"` or `"device"`. Missing until the first recording, which asks. |
 | `assistant_language` | ISO 639-1 code of the language to translate and sum up into. Missing: the app's. |
 
+### `wallpaper`, `chat_wallpapers`
+
+The ornament behind the messages. `wallpaper` is for all chats, `chat_wallpapers` for those with their own, by room ID:
+
+```json
+{
+  "wallpaper": { "id": "petrykivka", "strength": "medium", "holidays": true },
+  "chat_wallpapers": { "!abc:example.org": "cats", "!def:example.org": "none" }
+}
+```
+
+- `id`: an ornament of `ornaments/make.py`, or `none` for a plain background. One that an app doesn't know is plain.
+- `strength`: `soft`, `medium` (the default) or `rich`.
+- `holidays`: on the days of a holiday, its ornament takes the place of `wallpaper.id`; on a person's birthday, `korovai`
+  does in the chats with them.
+
+### `birthdays`
+
+By the room ID of a one-to-one chat with the person: `"1990-05-17"`, or `"--05-17"` without the year, as in vCards. It
+holds for all the chats with the person (`app.telemat.people`). With `birthday_day_before`, the user is reminded the day
+before too. Nobody but the user's own devices and server sees any of it; account data isn't encrypted.
+
 ### `notify_hours`
 
 ```json
