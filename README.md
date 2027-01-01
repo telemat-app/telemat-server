@@ -15,6 +15,7 @@ Secrets are never stored here: everything reads them at runtime (`.env` files, t
 | `synapse-modules/typing_repeat.py` | "typing" passed on again while someone keeps typing, as on Telegram, so a missed "stopped" can't leave it on |
 | `synapse-modules/chat_search.py` | Search in a chat by category (photos and videos, files, links, music, voice messages), words and date, for the apps |
 | `synapse-modules/own_media.py` | Deletes files you uploaded yourself, which Matrix has no request for: those of a scheduled message that's deleted before it's sent |
+| `synapse-modules/keep_deleted.py` | Keeps a copy of messages deleted in a chat for the people in it who want that, which only they can read and erase |
 | `synapse-modules/assistant.py` | Translations of messages and summaries of unread ones, from the language model in `assistant/` (llama.cpp on a GPU), for the apps |
 | `stt/` | faster-whisper service the module talks to (GPU) |
 | `rageshake/` | Bug report server for the apps |

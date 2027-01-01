@@ -215,6 +215,7 @@ Settings that should follow you to every device:
 | `transcription_languages` | ISO 639-1 codes of the languages the user's voice messages are in, e.g. `["uk", "en"]`: speech is taken to be in the likeliest of them. Empty or missing: any language. |
 | `transcription_excluded` | Codes of languages speech is never taken to be in, e.g. `["ru"]`, so Ukrainian isn't written as Russian. |
 | `undo_send` | Which text messages wait 5 seconds before they're sent, with "Undo": `bridged` (chats on other messengers, the default), `all` or `off`. |
+| `keep_deleted` | Whether the homeserver keeps copies of messages deleted in the user's chats (`keep_deleted.py`), which only the user can read. Missing: as its config says, off for most. |
 | `quick_replies` | Texts the user sends often, in their order. |
 | `notify_hours` | When chats notify, by tab (see below). Missing: always. |
 | `server_assistant` | Translations and summaries by the homeserver's language model, which gets the messages unencrypted. `true`: on; `false`: not offered; missing: the apps ask the first time it's used in an encrypted chat. |
