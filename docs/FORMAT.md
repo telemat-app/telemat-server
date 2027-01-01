@@ -35,6 +35,13 @@ Spaces you make yourself appear the same way.
 Archived chats have the `m.lowpriority` tag; the Telegram and WhatsApp bridges keep it in step with the messenger's
 archive both ways. Apps keep them out of the chat list, behind an "Archived chats" row.
 
+### Chats deleted on the messenger: `app.telemat.deleted_chat`
+
+With `keep_deleted_chats` in its config (on by default in our forks), a bridge keeps the room of a chat that was deleted
+or left on the messenger: it archives it, closes it for new messages by its power levels, and says so in an `m.notice`
+with `"app.telemat.deleted_chat": { "only_for_me": true }` (false when it was deleted for everyone). The room no longer
+belongs to the messenger's chat: if that comes back, it gets a new room. Leaving the room removes it for good.
+
 ## Calls: `app.telemat.call`
 
 On the notice (or text) message a bridge sends for a call made on the messenger:
