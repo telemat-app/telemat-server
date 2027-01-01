@@ -242,7 +242,8 @@ The ornament behind the messages. `wallpaper` is for all chats, `chat_wallpapers
 ```
 
 - `id`: an ornament of `ornaments/make.py`, or `none` for a plain background. Missing: `persian`. One that an app doesn't
-  know is plain.
+  know is plain. The web app publishes them for the Android app: `ornaments/catalogue.json` lists the groups, and each
+  one's `version` changes with its drawing; `ornaments/<id>-light.webp` and `-dark.webp` are the tiles, three pixels to a dp.
 - `hourly`: every hour, the next ornament of the same group takes its turn, except in "Holidays". On unless it's `false`.
 - `since`: the hour `id` was chosen in, counted from 1970 in UTC: in hour `h` it's the ornament `h - since` places after `id`.
 - `strength`: `soft`, `medium` (the default) or `rich`.

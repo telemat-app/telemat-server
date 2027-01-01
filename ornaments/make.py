@@ -837,6 +837,47 @@ def iznik(g, a, b, c, d):
     return 220, 220, g, place(220, (50, 50, tulip, -6, 1), (160, 160, tulip, 6, 1), (160, 48, carn, 8, 1), (50, 158, carn, -8, 1), (105, 106, saz, 12, 0.95), (215, 216, saz, 12, 0.95), (106, 12, rose, 0, 1), (216, 122, rose, 0, 1))
 
 
+def dongson(g, a, b, c, d):
+    """Vietnamese Dong Son drum: the sun of the bronze drums, with herons flying around it."""
+    heron = path("M-20 2C-10 -6 2 -6 10 -1L26 -4L12 3C4 8 -8 8 -20 2Z", b) + path("M-4 -3L-14 -18L4 -4Z", b) + line("M-20 2L-32 6M-19 4L-30 11", b, 2.2) + circle(11, 0, 1.5, g)
+    dots = around(28, circle(0, -35, 1.9, c))
+    combs = around(48, line("M0 -72V-78", d, 1.8))
+    rings = circle(0, 0, 30, stroke=a, w=2) + circle(0, 0, 40, stroke=a, w=2) + circle(0, 0, 69, stroke=a, w=2) + circle(0, 0, 81, stroke=a, w=2)
+    sun = poly(star(14, 27, 11), a) + circle(0, 0, 5, g)
+    drum = sun + rings + dots + combs + around(5, f'<g transform="translate(0 -54)">{heron}</g>')
+    small = poly(star(8, 15, 6), c) + circle(0, 0, 3, g) + circle(0, 0, 20, stroke=d, w=2)
+    return 180, 180, g, place(180, (90, 90, drum, 0, 1), (0, 0, small, 0, 1))
+
+
+def ikat(g, a, b, c, d):
+    """Uzbek ikat, the cloth of clouds: threads dyed before they're woven, so that every edge is feathered."""
+    w, h, step = 150, 200, 3
+    out = []
+    jag = lambda i: 5 * math.sin(i * 2.4) + 3 * math.sin(i * 5.1)
+    def almond(cx, cy, rx, ry, col):
+        for i in range(-int(rx // step), int(rx // step) + 1):
+            x = i * step
+            half = ry * (1 - (abs(x) / (rx + step)) ** 1.4)
+            if half > 2:
+                out.append((col, cx + x, cy - half - jag(i) * 0.7, cy + half + jag(i + 3) * 0.7))
+    for cx, cy in ((37.5, 50), (112.5, 150)):
+        for dy in (-h, 0, h):
+            almond(cx, cy + dy, 31.5, 74, a)
+            almond(cx, cy + dy, 21, 52, g)
+            almond(cx, cy + dy, 15, 38, b)
+            almond(cx, cy + dy, 6, 18, d)
+    for cx, cy in ((37.5, 150), (112.5, 50)):
+        for dy in (-h, 0, h):
+            almond(cx, cy + dy, 9, 22, c)
+    by = {}
+    order = []
+    for col, x, y1, y2 in out:
+        if not order or order[-1][0] != col:
+            order.append([col, ""])
+        order[-1][1] += f"M{f(x)} {f(y1)}V{f(y2)}"
+    return w, h, g, "".join(path(p, stroke=col, w=step + 0.15) for col, p in order)
+
+
 # --- Europe
 
 
@@ -985,6 +1026,8 @@ ORNAMENTS = {
     "bojagi": (bojagi, ("#f8f5f1", "#eecfcb", "#cfdcec", "#f2e2bd", "#d2e4d6"), ("#1a1a1d", "#4a2c33", "#26364d", "#453a22", "#243a31")),
     "blockprint": (blockprint, ("#faf3ea", "#df9a97", "#edc485", "#a5c3b0", "#aebcdd"), ("#1e1a1b", "#7a3138", "#70531f", "#2a5140", "#2f4272")),
     "iznik": (iznik, ("#f2f5f7", "#9db8e0", "#9ccdc9", "#a9cbb0", "#eaa394"), ("#121a25", "#2d4f8c", "#1e5655", "#28523a", "#7f362a")),
+    "dongson": (dongson, ("#f4f1e6", "#c9ad7c", "#a7bda6", "#dcaf90", "#d9c9a4"), ("#1a1a15", "#63502a", "#34503f", "#68402a", "#443a24")),
+    "ikat": (ikat, ("#f8efe8", "#dd96a2", "#a3b9dc", "#ecc687", "#eaaa8a"), ("#1f181c", "#7c2f45", "#2d4775", "#70551f", "#7a3b26")),
     "celtic": (celtic, ("#f1f4ec", "#a4c6a8", "#e4cb94", "#a9bcd8", "#dfab98"), ("#151c18", "#2a5439", "#69541f", "#2b4268", "#68382a")),
     "meander": (meander, ("#f8f0e6", "#dca38a", "#b6b3b8", "#b5c5a0", "#a6bdd4"), ("#1f1a18", "#78412c", "#4a484e", "#3c4f30", "#2c4964")),
     "selburose": (selburose, ("#f3f3f3", "#dd9d9f", "#a3b6d0", "#b9bdc6", "#ebc98f"), ("#191a1e", "#7a3038", "#2f4a70", "#4a4e59", "#705522")),
@@ -1060,6 +1103,8 @@ CATALOGUE = [
         ("bojagi", "Bojagi", "A gift cloth pieced of silk, Korea"),
         ("jali", "Jali", "A pierced stone screen of Mughal India"),
         ("blockprint", "Block print", "Small flowers stamped by hand in Jaipur, India"),
+        ("dongson", "Đông Sơn", "The sun and the herons of Vietnam's bronze drums"),
+        ("ikat", "Ikat", "The cloth of clouds, Uzbekistan"),
         ("kawung", "Kawung", "Palm fruit in the batik of Java"),
         ("iznik", "Iznik", "Tulips and carnations on Ottoman tiles"),
         ("borjgali", "Borjgali", "The turning sun of Georgia, and grapevine"),
@@ -1117,27 +1162,29 @@ CATALOGUE = [
 ]
 
 if __name__ == "__main__":
-    import json
+    import hashlib, json
 
     os.makedirs(OUT, exist_ok=True)
     assert sorted(n for _, items in CATALOGUE for n, *_ in items) == sorted(ORNAMENTS)
+    # What tells the apps that a drawing has changed.
+    versions = {name: hashlib.sha256((svg(name, 0)[1] + svg(name, 1)[1]).encode()).hexdigest()[:8] for name in ORNAMENTS}
     for name in ORNAMENTS:
         for dark in (0, 1):
             size, text = svg(name, dark)
             open(f"{OUT}/{name}-{'dark' if dark else 'light'}.svg", "w").write(text)
     catalogue = [
-        {"group": group, "ornaments": [{"id": n, "title": t, "about": about, "ground": [ORNAMENTS[n][1][0], ORNAMENTS[n][2][0]]} for n, t, about in items]}
+        {"group": group, "ornaments": [{"id": n, "title": t, "about": about, "ground": [ORNAMENTS[n][1][0], ORNAMENTS[n][2][0]], "version": versions[n]} for n, t, about in items]}
         for group, items in CATALOGUE
     ]
     json.dump(catalogue, open(f"{OUT}/catalogue.json", "w"), ensure_ascii=False, indent=4)
 
-    # The list of the Android app.
+    # The list built into the Android app, for when it can't get the one on the web.
     color = lambda c: "0xFF" + c[1:].upper()
     kotlin = "".join(
         f'    OrnamentGroup(\n        title = "{group}",\n        ornaments = listOf(\n'
         + "".join(
             f'            Ornament("{n}", "{t}", "{about}", R.drawable.ornament_{n}_light, R.drawable.ornament_{n}_dark, '
-            f"{color(ORNAMENTS[n][1][0])}, {color(ORNAMENTS[n][2][0])}),\n"
+            f'{color(ORNAMENTS[n][1][0])}, {color(ORNAMENTS[n][2][0])}, "{versions[n]}"),\n'
             for n, t, about in items
         )
         + "        ),\n    ),\n"
