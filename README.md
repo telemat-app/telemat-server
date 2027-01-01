@@ -14,6 +14,7 @@ Secrets are never stored here: everything reads them at runtime (`.env` files, t
 | `synapse-modules/invites.py` | Invite links to the homeserver, made by its admins from the apps; needs `tab_login.py` next to it |
 | `synapse-modules/typing_repeat.py` | "typing" passed on again while someone keeps typing, as on Telegram, so a missed "stopped" can't leave it on |
 | `synapse-modules/chat_search.py` | Search in a chat by category (photos and videos, files, links, music, voice messages), words and date, for the apps |
+| `synapse-modules/own_media.py` | Deletes files you uploaded yourself, which Matrix has no request for: those of a scheduled message that's deleted before it's sent |
 | `synapse-modules/assistant.py` | Translations of messages and summaries of unread ones, from the language model in `assistant/` (llama.cpp on a GPU), for the apps |
 | `stt/` | faster-whisper service the module talks to (GPU) |
 | `rageshake/` | Bug report server for the apps |
@@ -29,6 +30,7 @@ Synapse runs v1.167.0 with these `homeserver.yaml` settings the apps rely on:
 experimental_features:
   msc3664_enabled: true        # push rules on related events: reactions to your messages notify
 max_event_delay_duration: 365d # scheduled messages (MSC4140 delayed events)
+rc_delayed_event_mgmt: { per_second: 10, burst_count: 100 } # a scheduled album is one event per photo
 ```
 
 The forks:

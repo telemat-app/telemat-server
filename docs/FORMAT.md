@@ -188,6 +188,17 @@ messages `{"telemat": "<name>", …}`, by `postMessage` on the web, and on Andro
 MSC4140 delayed events (`/_matrix/client/unstable/org.matrix.msc4140/delayed_events`); the homeserver allows up to 365
 days.
 
+Photos and files are uploaded when they're scheduled, and each is a delayed event of its own, like those sent right away:
+the text is the last one's caption. What is scheduled together has the same `app.telemat.scheduled`, so the apps show,
+change, send and delete it as one:
+
+```json
+"app.telemat.scheduled": { "group": "5f0c…" }
+```
+
+Each one's delay is a second longer than the one's before it, so the homeserver sends them in order. When one of these is
+deleted before it's sent, the apps ask the homeserver to delete its files too (`own_media.py`).
+
 ## Settings: `app.telemat.settings` account data
 
 Settings that should follow you to every device:
