@@ -204,9 +204,12 @@ class BatchSendResource(DirectServeJsonResource):
                     raw["sender"] for raw in events
                     if raw.get("event_id") not in sent and senders[raw["sender"]] is app_service
                 ])
+                closed = await self._open(room_id, app_service, [raw for raw in events if raw.get("event_id") not in sent])
                 try:
                     event_ids = await send(request, room_id, senders, events, sent)
                 finally:
+                    if closed is not None:
+                        await self._set_power_levels(closed[0], app_service, room_id, closed[1])
                     for user_id in guests:
                         await self._set_membership(user_id, user_id, app_service, room_id, "leave")
         except BridgeGone:
@@ -253,6 +256,34 @@ class BatchSendResource(DirectServeJsonResource):
             except SynapseError as e:
                 logger.warning("Couldn't let %s in to %s: %s", user_id, room_id, e)
         return joined
+
+    async def _open(self, room_id: str, app_service, events: list[dict]) -> tuple[str, dict] | None:
+        """Lets everybody write, where only admins may now, for what the others wrote before to be taken. Returns the
+        bridge's bot and the power levels to go back to, or None when nothing had to change."""
+        event = await self._storage.state.get_current_state_event(room_id, "m.room.power_levels", "")
+        create = await self._storage.state.get_current_state_event(room_id, "m.room.create", "")
+        if event is None or create is None or not app_service.is_interested_in_user(create.sender):
+            return None
+        levels = json.loads(json.dumps(dict(event.content), default=dict))
+        users = levels.get("users") or {}
+        per_type = levels.get("events") or {}
+        lowest = min((users.get(raw["sender"], levels.get("users_default", 0)) for raw in events), default=0)
+        needed = {
+            raw["type"]: per_type.get(raw["type"], levels.get("events_default", 0)) for raw in events if "state_key" not in raw
+        }
+        too_high = [event_type for event_type, level in needed.items() if level > lowest]
+        if not too_high or users.get(create.sender, 0) < per_type.get("m.room.power_levels", levels.get("state_default", 50)):
+            return None
+        opened = {**levels, "events": {**per_type, **{event_type: lowest for event_type in too_high}}}
+        await self._set_power_levels(create.sender, app_service, room_id, opened)
+        return create.sender, levels
+
+    async def _set_power_levels(self, bot: str, app_service, room_id: str, content: dict) -> None:
+        await self._creation.create_and_send_nonmember_event(
+            create_requester(bot, app_service=app_service),
+            {"type": "m.room.power_levels", "state_key": "", "room_id": room_id, "sender": bot, "content": content},
+            ratelimit=False,
+        )
 
     async def _set_membership(self, by: str, user_id: str, app_service, room_id: str, membership: str) -> None:
         await self._members.update_membership(

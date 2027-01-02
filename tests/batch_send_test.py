@@ -126,6 +126,16 @@ check("what someone who left the group wrote is there", all(send(group, messages
 check("also in older messages", all(send(group, messages(4, "k", left), forward=False)), True)
 check("and they aren't in the group", list(request("GET", f"/_matrix/client/v3/rooms/{group}/joined_members")["joined"]), [bot])
 
+admins = request("POST", "/_matrix/client/v3/createRoom", {
+    "preset": "private_chat", "room_version": "11",
+    "power_level_content_override": {"events_default": 40, "events": {"m.reaction": 0}, "users": {bot: 9001}},
+})["room_id"]
+levels = f"/_matrix/client/v3/rooms/{admins}/state/m.room.power_levels"
+before = request("GET", levels)
+check("what members wrote before only admins might is there", all(send(admins, messages(4, "p", left))), True)
+check("also in older messages", all(send(admins, messages(4, "q", left), forward=False)), True)
+check("and only admins may write again", request("GET", levels), before)
+
 name = f"quiet{run}"
 docker("exec", CONTAINER, "register_new_matrix_user", "-u", name, "-p", run, "--no-admin", "-c", "/data/homeserver.yaml", "http://localhost:8008")
 login = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": name}, "password": run}
