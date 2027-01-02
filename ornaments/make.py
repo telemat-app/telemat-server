@@ -1071,13 +1071,18 @@ ORNAMENTS = {
 }
 
 
+# The colours the apps stand on. An ornament is only a pattern on them: its tile has no ground of its own, and what
+# seems cut out of a shape has the colour of the app.
+CANVAS = ("#ffffff", "#101317")
+
+
 def svg(name, dark):
     draw, *colors = ORNAMENTS[name]
-    w, h, ground, body = draw(*colors[dark])
+    w, h, _, body = draw(CANVAS[dark], *colors[dark][1:])
     k = SMALLER.get(name, SCALE)
     return (w, h), (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{round(w * k)}" height="{round(h * k)}" viewBox="0 0 {f(w)} {f(h)}" preserveAspectRatio="none">'
-        f'<rect width="{f(w)}" height="{f(h)}" fill="{ground}"/>{body}</svg>'
+        f'{body}</svg>'
     )
 
 
@@ -1172,19 +1177,19 @@ if __name__ == "__main__":
         for dark in (0, 1):
             size, text = svg(name, dark)
             open(f"{OUT}/{name}-{'dark' if dark else 'light'}.svg", "w").write(text)
+    # Versions of the Android app before this one draw the "ground" themselves.
     catalogue = [
-        {"group": group, "ornaments": [{"id": n, "title": t, "about": about, "ground": [ORNAMENTS[n][1][0], ORNAMENTS[n][2][0]], "version": versions[n]} for n, t, about in items]}
+        {"group": group, "ornaments": [{"id": n, "title": t, "about": about, "ground": list(CANVAS), "version": versions[n]} for n, t, about in items]}
         for group, items in CATALOGUE
     ]
     json.dump(catalogue, open(f"{OUT}/catalogue.json", "w"), ensure_ascii=False, indent=4)
 
     # The list built into the Android app, for when it can't get the one on the web.
-    color = lambda c: "0xFF" + c[1:].upper()
     kotlin = "".join(
         f'    OrnamentGroup(\n        title = "{group}",\n        ornaments = listOf(\n'
         + "".join(
             f'            Ornament("{n}", "{t}", "{about}", R.drawable.ornament_{n}_light, R.drawable.ornament_{n}_dark, '
-            f'{color(ORNAMENTS[n][1][0])}, {color(ORNAMENTS[n][2][0])}, "{versions[n]}"),\n'
+            f'"{versions[n]}"),\n'
             for n, t, about in items
         )
         + "        ),\n    ),\n"

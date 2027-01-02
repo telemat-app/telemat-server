@@ -22,6 +22,10 @@ puppeting app service has it (every bridge holds its token anyway), and the even
 These events get the bridge's double puppeting mark, as the ones it sends one by one have: without it, the bridge
 takes them for messages just written in a Matrix app and sends the whole history to the other person again.
 
+A bridge that doesn't get an answer in time asks again for the same batch. So a batch whose bridge is gone is stopped,
+and the names of the events already sent are kept, so they aren't sent twice; and only a few batches are sent at once,
+for the server to have time for people.
+
 homeserver.yaml:
   modules:
     - module: batch_send.BatchSend
@@ -32,15 +36,22 @@ homeserver.yaml:
         # those not listed.
         bridge_names:
           messenger: mautrix-facebook
+        # Where the names of the events sent are kept, next to Synapse's own data by default.
+        store_path: /data/batch_send.db
+        # How many batches are sent at once.
+        concurrency: 2
 """
 import json
 import logging
+import sqlite3
+import time
 from typing import Any
 
 from synapse.api.errors import AuthError, SynapseError
 from synapse.http.server import DirectServeJsonResource
 from synapse.module_api import ModuleApi
 from synapse.types import UserID, create_requester
+from synapse.util.async_helpers import Linearizer
 
 
 logger = logging.getLogger(__name__)
@@ -51,6 +62,43 @@ EVENT_KEYS = ("type", "content", "sender", "state_key")
 # The bridges ignore the events which have their name here, as their own.
 DOUBLE_PUPPET_KEY = "fi.mau.double_puppet_source"
 BRIDGE_NAMES = {"messenger": "mautrix-facebook"}
+# A batch is asked for again within minutes, or when the bridge starts again.
+KEEP_NAMES_SECONDS = 30 * 24 * 3600
+
+
+class SentNames:
+    """The events sent for each name the bridges gave them."""
+
+    def __init__(self, path: str):
+        self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._db.executescript(
+            """
+            PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
+            CREATE TABLE IF NOT EXISTS sent (
+                room_id TEXT NOT NULL, name TEXT NOT NULL, event_id TEXT NOT NULL, sent_at INTEGER NOT NULL,
+                PRIMARY KEY (room_id, name)
+            ) WITHOUT ROWID;
+            """
+        )
+        self._db.execute("DELETE FROM sent WHERE sent_at < ?", (int(time.time()) - KEEP_NAMES_SECONDS,))
+
+    def get(self, room_id: str, names: list[str]) -> dict[str, str]:
+        found = {}
+        for i in range(0, len(names), 500):
+            some = names[i : i + 500]
+            marks = ",".join("?" * len(some))
+            found.update(
+                self._db.execute(f"SELECT name, event_id FROM sent WHERE room_id = ? AND name IN ({marks})", (room_id, *some))
+            )
+        return found
+
+    def add(self, room_id: str, name: str, event_id: str) -> None:
+        self._db.execute("INSERT OR IGNORE INTO sent VALUES (?, ?, ?, ?)", (room_id, name, event_id, int(time.time())))
+
+
+class BridgeGone(Exception):
+    """Nobody waits for the batch's answer anymore."""
 
 
 class BatchSend:
@@ -61,6 +109,8 @@ class BatchSend:
                 api,
                 config.get("double_puppet_app_service", "doublepuppet"),
                 {**BRIDGE_NAMES, **(config.get("bridge_names") or {})},
+                SentNames(config.get("store_path", "/data/batch_send.db")),
+                int(config.get("concurrency", 2)),
             ),
         )
 
@@ -70,17 +120,22 @@ class BatchSend:
 
 
 class BatchSendResource(DirectServeJsonResource):
-    def __init__(self, api: ModuleApi, double_puppet_id: str, bridge_names: dict[str, str]):
+    def __init__(
+        self, api: ModuleApi, double_puppet_id: str, bridge_names: dict[str, str], sent: SentNames, concurrency: int
+    ):
         super().__init__(clock=getattr(api, "_clock", None))
         self._api = api
         self._double_puppet_id = double_puppet_id
         self._bridge_names = bridge_names
+        self._sent = sent
         hs = api._hs
+        self._queue = Linearizer(name="telemat_batch_send", clock=hs.get_clock(), max_count=concurrency)
         self._store = hs.get_datastores().main
         self._storage = hs.get_storage_controllers()
         self._creation = hs.get_event_creation_handler()
         self._event_auth = hs.get_event_auth_handler()
         self._receipts = hs.get_receipts_handler()
+        self._members = hs.get_room_member_handler()
 
     async def _async_render_GET(self, request):
         return 200, {"supported": True}
@@ -115,13 +170,31 @@ class BatchSendResource(DirectServeJsonResource):
             else:
                 raise AuthError(403, f"{sender} isn't a user of the app service")
 
-        forward = bool(body.get("forward")) or (
-            bool(body.get("forward_if_no_messages")) and not await self._has_messages(room_id)
-        )
-        if forward:
-            event_ids = await self._send_forward(room_id, senders, events)
-        else:
-            event_ids = await self._send_backward(room_id, senders, events)
+        try:
+            async with self._queue.queue("all"):
+                # It may have waited for long.
+                _check_there(request)
+                names = [raw["event_id"] for raw in events if raw.get("event_id")]
+                sent = self._sent.get(room_id, names)
+                if names and not sent:
+                    sent = await self._find_sent(room_id, events)
+                forward = bool(body.get("forward")) or (
+                    # Those sent for the same batch before don't count.
+                    bool(body.get("forward_if_no_messages")) and (bool(sent) or not await self._has_messages(room_id))
+                )
+                send = self._send_forward if forward else self._send_backward
+                guests = await self._let_in(room_id, app_service, [
+                    raw["sender"] for raw in events
+                    if raw.get("event_id") not in sent and senders[raw["sender"]] is app_service
+                ])
+                try:
+                    event_ids = await send(request, room_id, senders, events, sent)
+                finally:
+                    for user_id in guests:
+                        await self._set_membership(user_id, user_id, app_service, room_id, "leave")
+        except BridgeGone:
+            logger.info("Stopped a batch to %s, as its bridge is gone", room_id)
+            return 499, {"errcode": "M_UNKNOWN", "error": "The client is gone"}
 
         mark_read_by = body.get("mark_read_by")
         last = next((event_id for event_id in reversed(event_ids) if event_id), None)
@@ -143,10 +216,65 @@ class BatchSendResource(DirectServeJsonResource):
 
         return await self._store.db_pool.runInteraction("batch_send_has_messages", has_messages)
 
-    async def _send_forward(self, room_id: str, senders: dict, events: list[dict]) -> list[str]:
-        ids: dict[str, str] = {}
+    async def _let_in(self, room_id: str, app_service, user_ids: list[str]) -> list[str]:
+        """Joins those who wrote in the group and have left it since, for their messages to be taken."""
+        members = await self._store.get_users_in_room(room_id)
+        bot = str(app_service.sender)
+        joined = []
+        for user_id in dict.fromkeys(user_ids):
+            if user_id in members or user_id == bot:
+                continue
+            try:
+                await self._set_membership(bot, user_id, app_service, room_id, "invite")
+                await self._set_membership(user_id, user_id, app_service, room_id, "join")
+                joined.append(user_id)
+            except SynapseError as e:
+                logger.warning("Couldn't let %s in to %s: %s", user_id, room_id, e)
+        return joined
+
+    async def _set_membership(self, by: str, user_id: str, app_service, room_id: str, membership: str) -> None:
+        await self._members.update_membership(
+            create_requester(by, app_service=app_service), UserID.from_string(user_id), room_id, membership, ratelimit=False
+        )
+
+    async def _find_sent(self, room_id: str, events: list[dict]) -> dict[str, str]:
+        """The messages of a batch that are in the room already, from before their names were kept, by who sent what when."""
+
+        def key(sender: str, ts: Any, event_type: str, content: dict) -> tuple:
+            return sender, ts, event_type, content.get("msgtype"), content.get("body"), content.get("filename")
+
+        def find(txn) -> list[tuple]:
+            txn.execute(
+                "SELECT e.event_id, e.sender, e.origin_server_ts, e.type, j.json FROM events e"
+                " JOIN event_json j USING (event_id)"
+                " WHERE e.room_id = ? AND e.type IN ('m.room.message', 'm.sticker') ORDER BY e.stream_ordering",
+                (room_id,),
+            )
+            return txn.fetchall()
+
+        found: dict[tuple, list[str]] = {}
+        for event_id, sender, ts, event_type, event_json in await self._store.db_pool.runInteraction("batch_send_find", find):
+            found.setdefault(key(sender, ts, event_type, json.loads(event_json)["content"]), []).append(event_id)
+        sent = {}
+        for raw in events:
+            same = found.get(key(raw["sender"], raw.get("origin_server_ts"), raw["type"], raw.get("content") or {}))
+            if same and raw.get("event_id"):
+                sent[raw["event_id"]] = same.pop(0)
+                self._sent.add(room_id, raw["event_id"], sent[raw["event_id"]])
+        if sent:
+            logger.info("Found %d of %d events of a batch in %s already", len(sent), len(events), room_id)
+        return sent
+
+    async def _send_forward(
+        self, request, room_id: str, senders: dict, events: list[dict], sent: dict[str, str]
+    ) -> list[str]:
+        ids = dict(sent)
         event_ids = []
         for raw in events:
+            if raw.get("event_id") in sent:
+                event_ids.append(sent[raw["event_id"]])
+                continue
+            _check_there(request)
             event_dict = self._event_dict(room_id, raw, ids)
             try:
                 event, _ = await self._creation.create_and_send_nonmember_event(
@@ -157,16 +285,19 @@ class BatchSendResource(DirectServeJsonResource):
                 event_ids.append("")
                 continue
             self._remember(ids, raw, event.event_id)
+            self._keep(room_id, raw, event.event_id)
             event_ids.append(event.event_id)
         return event_ids
 
-    async def _send_backward(self, room_id: str, senders: dict, events: list[dict]) -> list[str]:
+    async def _send_backward(
+        self, request, room_id: str, senders: dict, events: list[dict], sent: dict[str, str]
+    ) -> list[str]:
         state_ids = await self._storage.state.get_current_state_ids(room_id)
         create_id = state_ids.get(("m.room.create", ""))
         if create_id is None:
             raise SynapseError(404, "Unknown room", "M_NOT_FOUND")
-        ids: dict[str, str] = {}
-        event_ids = [""] * len(events)
+        ids = dict(sent)
+        event_ids = [sent.get(raw.get("event_id"), "") for raw in events]
         # Synapse only takes a reaction, an edit or a redaction once what it points to is stored: those pointing to an
         # event of the batch come in a second pass, after the rest is stored.
         names = {raw["event_id"] for raw in events if raw.get("event_id")}
@@ -177,6 +308,9 @@ class BatchSendResource(DirectServeJsonResource):
             # Built oldest first, so replies and reactions find the real IDs of what they point to.
             for i in indices:
                 raw = events[i]
+                if event_ids[i]:
+                    continue
+                _check_there(request)
                 if "state_key" in raw:
                     logger.info("Skipped a state event in a backward batch in %s", room_id)
                     continue
@@ -194,14 +328,19 @@ class BatchSendResource(DirectServeJsonResource):
                     logger.warning("Skipped a backward batch event of %s in %s: %s", raw.get("sender"), room_id, e)
                     continue
                 self._remember(ids, raw, event.event_id)
-                built.append((event, unpersisted))
+                built.append((raw, event, unpersisted))
                 event_ids[i] = event.event_id
             # Stored newest first: each event stored as history goes before the ones stored earlier, so the oldest
             # ends first, and a later, older batch before this one.
-            for event, unpersisted in reversed(built):
+            for raw, event, unpersisted in reversed(built):
                 context = await unpersisted.persist(event)
                 await self._storage.persistence.persist_events([(event, context)], backfilled=True)
+                self._keep(room_id, raw, event.event_id)
         return event_ids
+
+    def _keep(self, room_id: str, raw: dict, event_id: str) -> None:
+        if raw.get("event_id"):
+            self._sent.add(room_id, raw["event_id"], event_id)
 
     @staticmethod
     def _remember(ids: dict[str, str], raw: dict, event_id: str) -> None:
@@ -218,6 +357,11 @@ class BatchSendResource(DirectServeJsonResource):
         if raw.get("redacts"):
             event_dict["redacts"] = ids.get(raw["redacts"], raw["redacts"])
         return event_dict
+
+
+def _check_there(request) -> None:
+    if getattr(request, "_disconnected", False):
+        raise BridgeGone()
 
 
 def _target(raw: dict) -> str | None:
