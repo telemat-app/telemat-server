@@ -13,7 +13,7 @@ sign-in API reach it through.
 - POST /_synapse/client/telemat/own_bridges {"network": "telegram"}: registers one, or gives the one there is. With
   {"network": ..., "reset": true} it's a new one in any case, for another device, and the one before is no more. Returns
   what its configuration needs: {"id", "as_token", "hs_token", "puppet_token", "prefix", "bot", "user_id", "server_name",
-  "network_config"}.
+  "homeserver_url", "network_config"}.
 - GET /_synapse/client/telemat/own_bridges: {"bridges": [{"network", "id"}], "networks": [...]}.
 - POST /_synapse/client/telemat/own_bridges_remove {"network": ...}: unregisters it. Its chats stay as they are.
 
@@ -23,6 +23,8 @@ homeserver.yaml:
       config:
         # Where Synapse finds the hub.
         hub_url: http://own-bridges:29400
+        # The homeserver's address for the bridges, when the one the apps use doesn't lead to the hub.
+        public_url: https://matrix.example.org
         # Shared with the hub, which knows by it who is Synapse.
         secret_path: /data/own_bridges.secret
         store_path: /data/own_bridges.db
@@ -73,6 +75,7 @@ class OwnBridges:
         self._api = api
         self._server_name = api.server_name
         self._hub_url = config["hub_url"].rstrip("/")
+        self._public_url = config.get("public_url")
         self._secret = open(config["secret_path"]).read().strip()
         self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp"]
         path = config.get("network_config_path")
@@ -123,6 +126,7 @@ class OwnBridges:
             "bot": f"{name}bot",
             "user_id": user_id,
             "server_name": self._server_name,
+            "homeserver_url": self._public_url,
             "network_config": self._network_config.get(network, {}),
         }
 

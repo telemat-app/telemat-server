@@ -46,7 +46,8 @@ provisioning:
     allow_matrix_auth: true
     shared_secret: generate
 logging:
-    min_level: info
+    # Not info, which has the sign-in codes.
+    min_level: warn
     writers:
         - type: stdout
           format: json
