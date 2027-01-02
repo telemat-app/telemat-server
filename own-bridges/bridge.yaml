@@ -42,10 +42,11 @@ double_puppet:
     secrets:
         ${SERVER_NAME}: as_token:${PUPPET_TOKEN}
 encryption:
-    # The server never gets to read a message: nothing is sent, or taken, that isn't encrypted.
+    # The server never gets to read a message: nothing is sent, or taken, that isn't encrypted. Only in a bridge that was
+    # the server's are there chats that aren't, until the person has them encrypted.
     allow: true
     default: true
-    require: true
+    require: ${REQUIRE_ENCRYPTION}
     msc4190: true
     self_sign: true
     # Of the bridge's own keys in its database: always the same one, or it can't read them any more.

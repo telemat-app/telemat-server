@@ -69,7 +69,8 @@ class BridgesResource(DirectServeJsonResource):
 
     async def _async_render_GET(self, request):
         await self._api.get_user_by_req(request)
-        return 200, {"bridges": sorted(self._bridges), "server": self._server}
+        # Without those that are on a person's device by now.
+        return 200, {"bridges": sorted(set(self._bridges) - set(REGISTERED.values())), "server": self._server}
 
 
 class BridgeResource(DirectServeJsonResource):
@@ -89,7 +90,8 @@ class BridgeResource(DirectServeJsonResource):
         requester = await self._api.get_user_by_req(request)
         bridge = _arg(request, "bridge")
         path, _, params = _arg(request, "path").partition("?")
-        is_own = self._own is not None and bridge.startswith("own-")
+        # One that was the server's is still asked for by its name, for its chats.
+        is_own = self._own is not None and (bridge.startswith("own-") or REGISTERED.get((requester.user.to_string(), bridge)) == bridge)
         base = self._bridges.get(bridge)
         if base is None and not is_own:
             raise SynapseError(404, f"No bridge called {bridge!r}", "M_NOT_FOUND")

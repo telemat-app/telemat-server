@@ -35,7 +35,7 @@ PROXY_SECONDS = 300
 MAX_MESSAGE_BYTES = 50 * 1024 * 1024
 CONNECTION_REPLACED = 4001
 # The app service's own user, whom its token is for.
-OWN_USER = re.compile(r"@(own[0-9a-f]{10}_[a-z]{2,20})as:")
+OWN_USER = re.compile(r"@((?:own[0-9a-f]{10}_)?[a-z]{2,20})as:")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("own-bridges")
@@ -105,7 +105,9 @@ class Hub:
         async with self._http.get(f"{HOMESERVER}/_matrix/client/v3/account/whoami", headers={"Authorization": f"Bearer {token}"}) as response:
             if response.status != 200:
                 return None
-            match = OWN_USER.match((await response.json()).get("user_id", ""))
+            answer = await response.json()
+            # People have a device, app services don't.
+            match = OWN_USER.match(answer.get("user_id", "")) if "device_id" not in answer else None
             return match and match.group(1)
 
     async def connect(self, request: web.Request) -> web.StreamResponse:
