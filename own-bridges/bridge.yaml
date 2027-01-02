@@ -21,13 +21,19 @@ appservice:
     username_template: ${PREFIX}{{.}}
 bridge:
     personal_filtering_spaces: true
+    # Muted, archived and pinned chats follow the messenger.
+    mute_only_on_create: false
+    tag_only_on_create: false
     permissions:
         "${USER_ID}": admin
     cleanup_on_logout:
         enabled: false
 backfill:
     enabled: true
-    max_initial_messages: 200
+    # The rest comes as one scrolls up in a chat.
+    max_initial_messages: 50
+    queue:
+        manual: true
 database:
     type: sqlite3-fk-wal
     uri: file:${DATA}/bridge.db?_txlock=immediate

@@ -55,6 +55,22 @@ logger = logging.getLogger(__name__)
 MAX_BODY_BYTES = 10_000
 
 
+# The network part of a bridge's configuration, where it's not the bridge's own default: as on the server's bridges.
+NETWORK_CONFIG: dict[str, dict] = {
+    "telegram": {
+        "albums_as_galleries": True,
+        "contact_avatars": True,
+        "sync": {"create_limit": -1, "update_limit": -1},
+    },
+    "whatsapp": {
+        "archive_tag": "m.lowpriority",
+        "displayname_template": "{{if .FullName}}{{.FullName}}{{else if .BusinessName}}{{.BusinessName}}{{else if .PushName}}~{{.PushName}}{{else}}{{or .Phone .RedactedPhone \"Unknown user\"}}{{end}}",
+        "enable_status_broadcast": False,
+        "history_sync": {"backwards_on_demand": True, "request_full_sync": True},
+        "send_presence_on_typing": True,
+    },
+}
+
 # The bridges there are, by person and network, for bridge_login.
 REGISTERED: dict[tuple[str, str], str] = {}
 
@@ -127,7 +143,7 @@ class OwnBridges:
             "user_id": user_id,
             "server_name": self._server_name,
             "homeserver_url": self._public_url,
-            "network_config": self._network_config.get(network, {}),
+            "network_config": {**NETWORK_CONFIG.get(network, {}), **self._network_config.get(network, {})},
         }
 
     def remove(self, user_id: str, network: str) -> None:
