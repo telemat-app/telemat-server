@@ -2,3 +2,4 @@
 __pycache__/
 *.bak*
 credentials.json
+own-bridges/own_bridges.secret

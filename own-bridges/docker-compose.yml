@@ -1,0 +1,16 @@
+# The bridges on people's own devices connect here (hub.py). The tunnel has a path rule for it on the homeserver's address:
+# ^/_matrix/client/unstable/fi\.mau\.as_sync$ -> http://own-bridges:29400 (see ../web/cloudflared-config.yml).
+services:
+  own-bridges:
+    build: .
+    container_name: own-bridges
+    restart: unless-stopped
+    environment:
+      HOMESERVER: http://synapse:8008
+    volumes:
+      - ./own_bridges.secret:/run/own_bridges.secret:ro
+    networks: [stack]
+networks:
+  stack:
+    name: matrix-stack_default
+    external: true

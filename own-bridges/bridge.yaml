@@ -1,0 +1,52 @@
+# The configuration of a bridge on a person's own device, as the app and run.sh fill it in with what
+# /_synapse/client/telemat/own_bridges gives them. What isn't here is the bridge's own default.
+homeserver:
+    address: ${HOMESERVER}
+    domain: ${SERVER_NAME}
+    software: standard
+    # The device has no address: the bridge connects to the hub (hub.py).
+    websocket: true
+    ping_interval_seconds: 180
+appservice:
+    address: irrelevant
+    public_address: null
+    id: ${ID}
+    bot:
+        username: ${BOT}
+        displayname: ${NAME} bridge
+        avatar: ""
+    ephemeral_events: true
+    as_token: ${AS_TOKEN}
+    hs_token: ${HS_TOKEN}
+    username_template: ${PREFIX}{{.}}
+bridge:
+    personal_filtering_spaces: true
+    permissions:
+        "${USER_ID}": admin
+    cleanup_on_logout:
+        enabled: false
+backfill:
+    enabled: true
+    max_initial_messages: 200
+database:
+    type: sqlite3-fk-wal
+    uri: file:${DATA}/bridge.db?_txlock=immediate
+double_puppet:
+    # What the person writes on the messenger itself is theirs in the chat.
+    secrets:
+        ${SERVER_NAME}: as_token:${PUPPET_TOKEN}
+encryption:
+    # The server never gets to read a message: nothing is sent, or taken, that isn't encrypted.
+    allow: true
+    default: true
+    require: true
+    msc4190: true
+    self_sign: true
+provisioning:
+    allow_matrix_auth: true
+    shared_secret: generate
+logging:
+    min_level: info
+    writers:
+        - type: stdout
+          format: json
