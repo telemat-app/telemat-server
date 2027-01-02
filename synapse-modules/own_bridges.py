@@ -14,7 +14,13 @@ sign-in API reach it through.
   {"network": ..., "reset": true} it's a new one in any case, for another device, and the one before is no more. Returns
   what its configuration needs: {"id", "as_token", "hs_token", "puppet_token", "prefix", "bot", "user_id", "server_name",
   "homeserver_url", "network_config"}.
-- GET /_synapse/client/telemat/own_bridges: {"bridges": [{"network", "id"}], "networks": [...]}.
+  With {"network": ..., "move": true} it stays the same one, for another device that has its backup, and the device
+  before is locked out.
+- GET /_synapse/client/telemat/own_bridges: {"bridges": [{"network", "id", "backup"}], "networks": [...]}, where backup is
+  when it was made, in seconds, or null.
+- PUT /_synapse/client/telemat/own_bridges_backup, with the bridge's as_token: keeps the body, which its device has
+  encrypted with a key the server doesn't have: which chat is which, for the next device to go on with the same ones.
+- GET /_synapse/client/telemat/own_bridges_backup?network=telegram: the person's own gets it back.
 - POST /_synapse/client/telemat/own_bridges_remove {"network": ...}: unregisters it. Its chats stay as they are.
 
 homeserver.yaml:
@@ -28,15 +34,18 @@ homeserver.yaml:
         # Shared with the hub, which knows by it who is Synapse.
         secret_path: /data/own_bridges.secret
         store_path: /data/own_bridges.db
+        backup_path: /data/own_bridges_backups
         networks: [telegram, whatsapp]
         # A JSON file with what the network part of a bridge's configuration needs, by network: Telegram's api_id and
         # api_hash, which are the app's and not a person's.
         network_config_path: /data/own_bridges_networks.json
 """
+import base64
 import hashlib
 import hmac
 import json
 import logging
+import pathlib
 import re
 import secrets
 import sqlite3
@@ -49,10 +58,13 @@ from synapse.module_api import ModuleApi
 from synapse.storage.databases.main.appservice import _make_exclusive_regex
 from synapse.types import UserID
 
+from own_threads import run_apart
+
 
 logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 10_000
+MAX_BACKUP_BYTES = 100 * 1024 * 1024
 
 
 # The network part of a bridge's configuration, where it's not the bridge's own default: as on the server's bridges.
@@ -96,6 +108,8 @@ class OwnBridges:
         self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp"]
         path = config.get("network_config_path")
         self._network_config: dict[str, dict] = json.load(open(path)) if path else {}
+        self._backup_path = pathlib.Path(config.get("backup_path", "/data/own_bridges_backups"))
+        self._backup_path.mkdir(mode=0o700, exist_ok=True)
         self._store = api._hs.get_datastores().main
         self._db = sqlite3.connect(config.get("store_path", "/data/own_bridges.db"), check_same_thread=False, isolation_level=None)
         self._db.execute(
@@ -105,6 +119,7 @@ class OwnBridges:
         for name, user_id, network, *tokens in self._db.execute("SELECT id, user_id, network, as_token, puppet_token FROM own_bridges").fetchall():
             self._register(name, user_id, network, *tokens)
         api.register_web_resource("/_synapse/client/telemat/own_bridges", OwnBridgesResource(api, self))
+        api.register_web_resource("/_synapse/client/telemat/own_bridges_backup", BackupResource(api, self))
         api.register_web_resource("/_synapse/client/telemat/own_bridges_remove", RemoveResource(api, self))
 
     @staticmethod
@@ -116,9 +131,18 @@ class OwnBridges:
 
     def bridges_of(self, user_id: str) -> list[dict]:
         rows = self._db.execute("SELECT network, id FROM own_bridges WHERE user_id = ? ORDER BY network", (user_id,))
-        return [{"network": network, "id": name} for network, name in rows]
+        return [{"network": network, "id": name, "backup": self._backed_up_at(name)} for network, name in rows]
 
-    def create(self, user_id: str, network: str, reset: bool) -> dict:
+    def _backed_up_at(self, name: str) -> int | None:
+        try:
+            return int(self.backup_file(name).stat().st_mtime)
+        except FileNotFoundError:
+            return None
+
+    def backup_file(self, name: str) -> pathlib.Path:
+        return self._backup_path / name
+
+    def create(self, user_id: str, network: str, reset: bool, move: bool) -> dict:
         if network not in self.networks:
             raise SynapseError(400, f"There's no own bridge for {network!r}", Codes.INVALID_PARAM)
         row = self._db.execute(
@@ -131,6 +155,10 @@ class OwnBridges:
                 "INSERT INTO own_bridges (id, as_token, puppet_token, user_id, network, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (*row, user_id, network, int(time.time())),
             )
+            self._register(row[0], user_id, network, *row[1:])
+        elif move:
+            row = (row[0], secrets.token_urlsafe(48), secrets.token_urlsafe(48))
+            self._db.execute("UPDATE own_bridges SET as_token = ?, puppet_token = ? WHERE id = ?", (*row[1:], row[0]))
             self._register(row[0], user_id, network, *row[1:])
         name, token, puppet_token = row
         return {
@@ -150,6 +178,7 @@ class OwnBridges:
         name = REGISTERED.pop((user_id, network), None)
         if name:
             self._db.execute("DELETE FROM own_bridges WHERE id = ?", (name,))
+            self.backup_file(name).unlink(missing_ok=True)
             self._replace(name, [])
 
     def _register(self, name: str, user_id: str, network: str, token: str, puppet_token: str) -> None:
@@ -204,7 +233,48 @@ class OwnBridgesResource(DirectServeJsonResource):
     async def _async_render_POST(self, request):
         user_id = await _person(self._api, request)
         body = _body(request)
-        return 200, self._bridges.create(user_id, _network(body), body.get("reset") is True)
+        return 200, self._bridges.create(user_id, _network(body), body.get("reset") is True, body.get("move") is True)
+
+
+class BackupResource(DirectServeJsonResource):
+    def __init__(self, api: ModuleApi, bridges: OwnBridges):
+        super().__init__(clock=getattr(api, "_clock", None))
+        self._api = api
+        self._bridges = bridges
+
+    async def _async_render_PUT(self, request):
+        requester = await self._api.get_user_by_req(request)
+        name = requester.app_service_id
+        if name not in REGISTERED.values():
+            raise SynapseError(403, "Only for bridges on people's own devices", Codes.FORBIDDEN)
+        await run_apart(self._api, "own_bridges", self._keep, name, request.content)
+        return 200, {}
+
+    def _keep(self, name: str, content) -> None:
+        file = self._bridges.backup_file(name)
+        unfinished = file.with_suffix(".new")
+        size = 0
+        with open(unfinished, "wb") as out:
+            while part := content.read(1024 * 1024):
+                size += len(part)
+                if size > MAX_BACKUP_BYTES:
+                    unfinished.unlink()
+                    raise SynapseError(413, "The backup is too large", Codes.TOO_LARGE)
+                out.write(part)
+        unfinished.chmod(0o600)
+        unfinished.replace(file)
+
+    async def _async_render_GET(self, request):
+        user_id = await _person(self._api, request)
+        network = (request.args.get(b"network") or [b""])[0].decode()
+        name = REGISTERED.get((user_id, network))
+        try:
+            content = await run_apart(self._api, "own_bridges", self._bridges.backup_file(name).read_bytes) if name else None
+        except FileNotFoundError:
+            content = None
+        if content is None:
+            raise SynapseError(404, "There's no backup", Codes.NOT_FOUND)
+        return 200, {"backup": base64.b64encode(content).decode()}
 
 
 class RemoveResource(DirectServeJsonResource):

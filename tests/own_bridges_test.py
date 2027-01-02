@@ -1,5 +1,6 @@
 """Registering bridges on people's own devices: python3 tests/own_bridges_test.py, with the test homeserver of
 telemat/scenarios (tabtest-hs) having own_bridges and bridge_login, without a hub needed."""
+import base64
 import json
 import subprocess
 import time
@@ -53,6 +54,23 @@ for its_token in (first["as_token"], first["puppet_token"]):
 assert call("GET", OWN, token=max_["access_token"])[1]["bridges"] == []
 assert call("GET", "/_synapse/client/telemat/bridge?bridge=own-telegram&path=/v3/whoami", token=max_["access_token"])[0] == 404
 assert call("GET", "/_synapse/client/telemat/bridge?bridge=own-telegram&path=/v3/whoami", token=token)[0] in (502, 503)
+
+# The backup: its bridge writes it, its person reads it; on another device that has it the bridge stays the same one.
+BACKUP = OWN + "_backup"
+assert call("GET", BACKUP + "?network=telegram", token=token)[0] == 404
+assert call("GET", OWN, token=token)[1]["bridges"][0]["backup"] is None
+assert call("PUT", BACKUP, {"some": "bytes"}, token)[0] == 403
+assert call("PUT", BACKUP, {"some": "bytes"}, first["puppet_token"])[0] == 403
+assert call("PUT", BACKUP, {"some": "bytes"}, first["as_token"])[0] == 200
+assert base64.b64decode(call("GET", BACKUP + "?network=telegram", token=token)[1]["backup"]) == b'{"some": "bytes"}'
+assert call("GET", BACKUP + "?network=telegram", token=max_["access_token"])[0] == 404
+assert call("GET", OWN, token=token)[1]["bridges"][0]["backup"] > 0
+_, moved = call("POST", OWN, {"network": "telegram", "move": True}, token)
+assert moved["id"] == first["id"]
+assert call("GET", WHOAMI, token=first["as_token"])[0] == 401
+assert call("GET", WHOAMI, token=moved["as_token"])[0] == 200
+assert call("GET", BACKUP + "?network=telegram", token=token)[0] == 200
+first = moved
 
 # On another device: the one before is no more.
 _, second = call("POST", OWN, {"network": "telegram", "reset": True}, token)
