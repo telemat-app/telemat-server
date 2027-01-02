@@ -48,6 +48,8 @@ encryption:
     require: true
     msc4190: true
     self_sign: true
+    # Of the bridge's own keys in its database: always the same one, or it can't read them any more.
+    pickle_key: ${PICKLE_KEY}
 provisioning:
     allow_matrix_auth: true
     shared_secret: generate
