@@ -36,7 +36,7 @@ homeserver.yaml:
         secret_path: /data/own_bridges.secret
         store_path: /data/own_bridges.db
         backup_path: /data/own_bridges_backups
-        networks: [telegram, whatsapp, instagram]
+        networks: [telegram, whatsapp, instagram, messenger, signal]
         # A JSON file with what the network part of a bridge's configuration needs, by network: Telegram's api_id and
         # api_hash, which are the app's and not a person's.
         network_config_path: /data/own_bridges_networks.json
@@ -76,6 +76,8 @@ NETWORK_CONFIG: dict[str, dict] = {
         "sync": {"create_limit": -1, "update_limit": -1},
     },
     "instagram": {"cache_connection_state": False, "thread_backfill": {"batch_count": -1}},
+    "messenger": {"cache_connection_state": False, "send_presence_on_typing": True, "thread_backfill": {"batch_count": -1}},
+    "signal": {"device_name": "Telemat", "number_in_topic": True},
     "whatsapp": {
         "archive_tag": "m.lowpriority",
         "displayname_template": "{{if .FullName}}{{.FullName}}{{else if .BusinessName}}{{.BusinessName}}{{else if .PushName}}~{{.PushName}}{{else}}{{or .Phone .RedactedPhone \"Unknown user\"}}{{end}}",
@@ -107,7 +109,7 @@ class OwnBridges:
         self._hub_url = config["hub_url"].rstrip("/")
         self._public_url = config.get("public_url")
         self._secret = open(config["secret_path"]).read().strip()
-        self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp", "instagram"]
+        self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp", "instagram", "messenger", "signal"]
         path = config.get("network_config_path")
         self._network_config: dict[str, dict] = json.load(open(path)) if path else {}
         self._backup_path = pathlib.Path(config.get("backup_path", "/data/own_bridges_backups"))
