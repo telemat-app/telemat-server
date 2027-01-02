@@ -6,9 +6,13 @@ spares people going through Google to learn that they need one.
 
 An invite link is this page with ?code=...: the code is filled in. The sign-up is then started from the web app (APP_URL),
 so that people end up in it, signed in; it comes back here with the code in the cookie, and goes straight on.
+
+Instead of Google etc. one can choose a username and a password, on MAS's own page for that: it has this page's address,
+so it's passed on from here (?by=password), once there's a valid code.
 """
 import base64
 import html
+import http.client
 import json
 import os
 import re
@@ -20,6 +24,8 @@ import urllib.request
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# MAS itself, for its page to choose a username and a password.
+MAS = os.environ.get("MAS", "mas:8080")
 MAS_ADMIN = os.environ.get("MAS_ADMIN", "http://mas:8082")
 CLIENT_ID = os.environ["ADMIN_CLIENT_ID"]
 CLIENT_SECRET = open(os.environ.get("ADMIN_SECRET_FILE", "/run/admin-client-secret")).read().strip()
@@ -30,6 +36,9 @@ APP_LOGIN_URL = os.environ.get("APP_LOGIN_URL", "https://telemat.app/#/login")
 PROVIDERS = [p.split("=", 1) for p in os.environ["PROVIDERS"].split(",")]
 
 COOKIE_SECONDS = 3600
+PASSWORD = "password"
+# What's between two servers only, or made anew.
+HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "content-length", "accept-encoding"}
 ULID = re.compile(r"[0-9A-Z]{26}")
 CODE = re.compile(r"[A-Za-z0-9._~-]{1,128}")
 # Browsers inside other apps, where Google refuses to sign people in.
@@ -63,6 +72,7 @@ label { display: block; font-weight: 500; margin-bottom: 4px; }
 input { width: 100%%; font: inherit; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
 .error { color: var(--error); margin-top: 6px; }
 button { width: 100%%; margin-top: 16px; padding: 13px 16px; font: inherit; font-weight: 600; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+button.other { margin-top: 12px; background: none; color: var(--text); border: 1px solid var(--line); }
 footer { text-align: center; margin-top: 24px; }
 a { color: var(--text); }
 </style>
@@ -141,9 +151,9 @@ class Handler(BaseHTTPRequestHandler):
     def query(self, key: str) -> str:
         return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get(key, "").strip()
 
-    def cookie_code(self) -> str:
+    def cookie(self, name: str) -> str:
         try:
-            cookie = SimpleCookie(self.headers.get("Cookie", "")).get("telemat_invite")
+            cookie = SimpleCookie(self.headers.get("Cookie", "")).get(name)
         except CookieError:
             return ""
         return cookie.value if cookie else ""
@@ -164,11 +174,13 @@ class Handler(BaseHTTPRequestHandler):
             note_wrong(address)
         return 422, "This invite code isn't valid: it's mistyped, expired or already used."
 
-    def redirect(self, location: str, code: str | None = None) -> None:
+    def redirect(self, location: str, code: str | None = None, way: str = "") -> None:
         self.send_response(303)
         if code:
             # Not HttpOnly: MAS's token page reads it.
             self.send_header("Set-Cookie", f"telemat_invite={code}; Path=/; Max-Age={COOKIE_SECONDS}; Secure; SameSite=Lax")
+            # How they chose to sign up, for when they're back from the app.
+            self.send_header("Set-Cookie", f"telemat_invite_way={way}; Path=/register; Max-Age={COOKIE_SECONDS if way else 0}; Secure; HttpOnly; SameSite=Lax")
         self.send_header("Location", location)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
@@ -184,8 +196,8 @@ class Handler(BaseHTTPRequestHandler):
         if invited:
             intro = "Your Telegram, WhatsApp, Instagram, Messenger and Signal chats in one app. Your invite code is filled in."
         if IN_APP.search(self.headers.get("User-Agent", "")):
-            intro += " First open this page in your browser, from this app's menu: Google doesn't allow signing in here."
-        choices = [("", "Continue")] if link else [(id_, f"Continue with {name}") for id_, name in PROVIDERS]
+            intro += " To continue with Google, first open this page in your browser, from this app's menu."
+        choices = [("", "Continue")] if link else [(id_, f"Continue with {name}") for id_, name in PROVIDERS] + [(PASSWORD, "Choose a username and password")]
         body = (PAGE % {
             "title": "You're invited to Telemat" if invited else "Create an account",
             "intro": html.escape(intro),
@@ -193,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
             "attributes": ' autofocus aria-invalid="true" aria-describedby="error"' if error else "" if invited else " autofocus",
             "error": f'<p class="error" id="error" role="alert">{html.escape(error)}</p>' if error else "",
             "buttons": "\n".join(
-                f'<button name="provider" value="{html.escape(id_)}">{html.escape(label)}</button>'
+                f'<button name="provider" value="{html.escape(id_)}"{" class=other" if id_ == PASSWORD else ""}>{html.escape(label)}</button>'
                 for id_, label in choices
             ),
             "login": html.escape("/login" + after if link or after else APP_LOGIN_URL),
@@ -207,36 +219,74 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def pass_on(self, after: str, body: bytes | None = None) -> None:
+        """MAS's answer for its own page at this address."""
+        connection = http.client.HTTPConnection(MAS, timeout=30)
+        try:
+            headers = {name: value for name, value in self.headers.items() if name.lower() not in HOP_BY_HOP}
+            connection.request(self.command, f"/register{after}", body, headers)
+            answer = connection.getresponse()
+            content = answer.read()
+        except OSError as e:
+            self.log_error("MAS doesn't answer: %r", e)
+            return self.page(503, error="Signing up doesn't work right now. Try again in a minute.")
+        finally:
+            connection.close()
+        self.send_response(answer.status)
+        for name, value in answer.getheaders():
+            if name.lower() not in HOP_BY_HOP | {"date", "server"}:
+                self.send_header(name, value)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(content)
+
+    def has_code(self) -> bool:
+        code = self.cookie("telemat_invite")
+        return bool(code) and self.check(code, typed=False) is None
+
     def do_GET(self) -> None:
         link, after = self.params()
+        if self.query("by") == PASSWORD and after and self.has_code():
+            return self.pass_on(after)
         invite = self.query("code")
         if invite:
             wrong_code = self.check(invite)
             return self.page(wrong_code[0], invite, wrong_code[1]) if wrong_code else self.page(code=invite, invited=True)
-        # Back from the app with a code entered a moment ago: on to the only choice there is.
-        code = self.cookie_code()
-        if after and not link and len(PROVIDERS) == 1 and code and self.check(code, typed=False) is None:
-            return self.redirect(f"/upstream/authorize/{PROVIDERS[0][0]}{after}", code)
+        # Back from the app with a code entered a moment ago: on to what was chosen.
+        code = self.cookie("telemat_invite")
+        if after and not link and self.has_code():
+            if self.cookie("telemat_invite_way") == PASSWORD:
+                return self.redirect(f"/register{after}&by={PASSWORD}", code)
+            if len(PROVIDERS) == 1:
+                return self.redirect(f"/upstream/authorize/{PROVIDERS[0][0]}{after}", code)
         self.page()
 
     do_HEAD = do_GET
 
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
-        if not 0 <= length <= 4096:
+        if not 0 <= length <= 16384:
             self.close_connection = True
             return self.page(413, error="That's too long for an invite code.")
-        form = dict(urllib.parse.parse_qsl(self.rfile.read(length).decode("utf-8", "replace")))
+        link, after = self.params()
+        body = self.rfile.read(length)
+        form = dict(urllib.parse.parse_qsl(body.decode("utf-8", "replace")))
+        if self.query("by") == PASSWORD and after and "code" not in form:
+            # MAS asks for the code itself, after this.
+            return self.pass_on(after, body)
         code = form.get("code", "").strip()
         wrong_code = self.check(code)
         if wrong_code:
             return self.page(wrong_code[0], code, wrong_code[1])
 
-        link, after = self.params()
         if link:
             return self.redirect(f"/upstream/link/{link}", code)
+        way = PASSWORD if form.get("provider") == PASSWORD else ""
         if not after:
-            return self.redirect(APP_URL, code)
+            return self.redirect(APP_URL, code, way)
+        if way:
+            return self.redirect(f"/register{after}&by={PASSWORD}", code, way)
         ids = [id_ for id_, _ in PROVIDERS]
         provider = form.get("provider") if form.get("provider") in ids else ids[0]
         self.redirect(f"/upstream/authorize/{provider}{after}", code)

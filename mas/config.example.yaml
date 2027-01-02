@@ -62,7 +62,10 @@ branding:
   policy_uri: https://telemat.app/privacy.html
   tos_uri: https://telemat.app/terms.html
 account:
-  password_registration_enabled: false
+  # Signing up with a username and a password, next to Google: with an invite code too.
+  password_registration_enabled: true
+  password_registration_email_required: false
+  password_registration_token_required: true
   password_recovery_enabled: false
 policy:
   data:
