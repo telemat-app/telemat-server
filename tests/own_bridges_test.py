@@ -1,6 +1,7 @@
 """Registering bridges on people's own devices: python3 tests/own_bridges_test.py, with the test homeserver of
 telemat/scenarios (tabtest-hs) having own_bridges and bridge_login, without a hub needed."""
 import base64
+import hashlib
 import json
 import subprocess
 import time
@@ -67,6 +68,7 @@ assert call("GET", BACKUP + "?network=telegram", token=max_["access_token"])[0] 
 assert call("GET", OWN, token=token)[1]["bridges"][0]["backup"] > 0
 _, moved = call("POST", OWN, {"network": "telegram", "move": True}, token)
 assert moved["id"] == first["id"]
+assert call("GET", OWN, token=token)[1]["bridges"][0]["token_id"] == hashlib.sha256(moved["as_token"].encode()).hexdigest()[:16]
 assert call("GET", WHOAMI, token=first["as_token"])[0] == 401
 assert call("GET", WHOAMI, token=moved["as_token"])[0] == 200
 assert call("GET", BACKUP + "?network=telegram", token=token)[0] == 200

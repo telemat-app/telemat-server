@@ -16,8 +16,9 @@ sign-in API reach it through.
   "homeserver_url", "network_config"}.
   With {"network": ..., "move": true} it stays the same one, for another device that has its backup, and the device
   before is locked out.
-- GET /_synapse/client/telemat/own_bridges: {"bridges": [{"network", "id", "backup"}], "networks": [...]}, where backup is
-  when it was made, in seconds, or null.
+- GET /_synapse/client/telemat/own_bridges: {"bridges": [{"network", "id", "token_id", "backup"}], "networks": [...]},
+  where token_id tells a device whether it's the one that has the bridge, as the start of the SHA-256 of the as_token,
+  and backup is when it was made, in seconds, or null.
 - PUT /_synapse/client/telemat/own_bridges_backup, with the bridge's as_token: keeps the body, which its device has
   encrypted with a key the server doesn't have: which chat is which, for the next device to go on with the same ones.
 - GET /_synapse/client/telemat/own_bridges_backup?network=telegram: the person's own gets it back.
@@ -35,7 +36,7 @@ homeserver.yaml:
         secret_path: /data/own_bridges.secret
         store_path: /data/own_bridges.db
         backup_path: /data/own_bridges_backups
-        networks: [telegram, whatsapp]
+        networks: [telegram, whatsapp, instagram]
         # A JSON file with what the network part of a bridge's configuration needs, by network: Telegram's api_id and
         # api_hash, which are the app's and not a person's.
         network_config_path: /data/own_bridges_networks.json
@@ -74,6 +75,7 @@ NETWORK_CONFIG: dict[str, dict] = {
         "contact_avatars": True,
         "sync": {"create_limit": -1, "update_limit": -1},
     },
+    "instagram": {"cache_connection_state": False, "thread_backfill": {"batch_count": -1}},
     "whatsapp": {
         "archive_tag": "m.lowpriority",
         "displayname_template": "{{if .FullName}}{{.FullName}}{{else if .BusinessName}}{{.BusinessName}}{{else if .PushName}}~{{.PushName}}{{else}}{{or .Phone .RedactedPhone \"Unknown user\"}}{{end}}",
@@ -105,7 +107,7 @@ class OwnBridges:
         self._hub_url = config["hub_url"].rstrip("/")
         self._public_url = config.get("public_url")
         self._secret = open(config["secret_path"]).read().strip()
-        self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp"]
+        self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp", "instagram"]
         path = config.get("network_config_path")
         self._network_config: dict[str, dict] = json.load(open(path)) if path else {}
         self._backup_path = pathlib.Path(config.get("backup_path", "/data/own_bridges_backups"))
@@ -130,8 +132,16 @@ class OwnBridges:
         return config
 
     def bridges_of(self, user_id: str) -> list[dict]:
-        rows = self._db.execute("SELECT network, id FROM own_bridges WHERE user_id = ? ORDER BY network", (user_id,))
-        return [{"network": network, "id": name, "backup": self._backed_up_at(name)} for network, name in rows]
+        rows = self._db.execute("SELECT network, id, as_token FROM own_bridges WHERE user_id = ? ORDER BY network", (user_id,))
+        return [
+            {
+                "network": network,
+                "id": name,
+                "token_id": hashlib.sha256(token.encode()).hexdigest()[:16],
+                "backup": self._backed_up_at(name),
+            }
+            for network, name, token in rows
+        ]
 
     def _backed_up_at(self, name: str) -> int | None:
         try:
