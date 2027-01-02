@@ -19,7 +19,7 @@
 <body>
 <main>
 <h1>Privacy policy</h1>
-<p class="muted">Telemat · last updated 15 December 2026</p>
+<p class="muted">Telemat · last updated 2 January 2027</p>
 
 <p>Telemat is a messaging app built on Matrix, run by Vsevolod Hulchuk for himself, his friends and colleagues. This page
 says what it keeps about you and why. In short: only what it takes to deliver your messages, nothing is sold, and there
@@ -34,19 +34,45 @@ are no ads and no tracking.</p>
   <li><strong>Your devices:</strong> the apps and browsers you're signed in on, with their last IP address and time of
     use, so you can see them and sign them out.</li>
   <li><strong>Connected messengers:</strong> if you connect WhatsApp, Telegram, Signal, Instagram or Facebook Messenger,
-    the server keeps that connection and passes messages between it and Telemat. Those messages are handled by the server
-    to do so, and are also subject to that messenger's own privacy policy.</li>
+    the server stays signed in to it for you, and keeps a copy of the messages, files and contacts that come through. See
+    <a href="#messengers">what that means</a>.</li>
+  <li><strong>Messages deleted by others:</strong> people on this server can choose to keep a copy, for themselves only, of
+    messages deleted in their chats.</li>
   <li><strong>Voice messages</strong> you ask to transcribe are turned into text on Telemat's own server; the text is kept
     with the message.</li>
   <li><strong>Bug reports</strong> you choose to send include app logs, and go only to Telemat's own server.</li>
 </ul>
+
+<h2 id="messengers">Connected messengers: who can read your chats</h2>
+<p>To bring your chats here, the server has to take part in them, so <strong>chats from connected messengers aren't
+end-to-end encrypted on Telemat's server</strong>, even those that are on the messenger itself, like WhatsApp's and
+Signal's. This is who has access:</p>
+<ul>
+  <li><strong>You</strong>, on your devices.</li>
+  <li><strong>Vsevolod Hulchuk</strong>, who runs telemat.app and sevahul.com, has the technical means to read them, as the
+    operator of any such server does.</li>
+  <li><strong>Other people on the server</strong> can't see them.</li>
+  <li><strong>Cloudflare</strong> carries the connections between the apps and the server, and can technically see what
+    isn't end-to-end encrypted on its way.</li>
+  <li><strong>The messenger</strong> itself, as before, under its own privacy policy. It doesn't officially support being
+    connected like this, and may sign you out or limit your account.</li>
+</ul>
+<p>Disconnecting a messenger in the settings ends the server's sign-in. The chats already copied stay until you ask for
+them to be deleted. A password you type to connect passes through the server and isn't kept.</p>
+<p>If that isn't for you, don't connect that messenger: Telemat works without, and everything else is the same.</p>
+
+<h2>Chats between people on Telemat</h2>
+<p>In encrypted chats, marked as such, messages and files can be read only on the devices of the people in them; not by the
+server, nor by who runs it. The server still knows who is in which chat and when messages are sent. Chats can also be
+made without encryption: then the same applies as for connected messengers.</p>
 
 <h2>Signing in with Google</h2>
 <p>If you sign in with Google, Telemat receives your name, email address and profile picture from Google, only to create
 and sign in to your account. It asks for nothing else and doesn't access anything else in your Google account.</p>
 
 <h2>Who sees it</h2>
-<p>The data stays on Telemat's server. It's not sold or shared, except that messages go to the people and servers you
+<p>The data stays on Telemat's server, and is used for nothing but what's described here. Notifications on phones go through
+a notification service, like Google's, and say that there's a message, not what's in it. Nothing is sold or shared, except that messages go to the people and servers you
 write to, as Matrix works, and to the messengers you connect. There is no analytics or advertising service.</p>
 
 <h2>Deleting your data</h2>

@@ -7,7 +7,8 @@ to them, with the user's own token, which the bridges check with the homeserver 
 - GET or POST /_synapse/client/telemat/bridge?bridge=<name>&path=/v3/...: the bridge's /_matrix/provision/v3/... for
   the logged-in user, e.g. path=/v3/login/flows, /v3/login/start/<flow>, /v3/login/step/<process>/<step>/<type>,
   /v3/logins, /v3/logout/<login>; or with parameters, /v3/seva/profile-photos?user=... Only /v3/ paths are forwarded.
-- GET /_synapse/client/telemat/bridges: the bridges there are, {"bridges": ["telegram", ...]}.
+- GET /_synapse/client/telemat/bridges: the bridges there are, and who runs the server, which the apps tell people
+  before they connect a messenger: {"bridges": ["telegram", ...], "server": {"owner": "...", "privacy": "https://..."}}.
 
 homeserver.yaml:
   modules:
@@ -16,6 +17,9 @@ homeserver.yaml:
         bridges:
           telegram: http://mautrix-telegram:29317
           whatsapp: http://mautrix-whatsapp:29318
+        # Who could read the connected chats, as the apps say it, and the privacy policy.
+        owner: Vera Example
+        privacy: https://example.org/privacy.html
 """
 import json
 import logging
@@ -40,8 +44,9 @@ TIMEOUT_SECONDS = 300
 class BridgeLogin:
     def __init__(self, config: dict, api: ModuleApi):
         bridges = {name: url.rstrip("/") for name, url in (config.get("bridges") or {}).items()}
+        server = {key: config[key] for key in ("owner", "privacy") if config.get(key)}
         api.register_web_resource("/_synapse/client/telemat/bridge", BridgeResource(api, bridges))
-        api.register_web_resource("/_synapse/client/telemat/bridges", BridgesResource(api, bridges))
+        api.register_web_resource("/_synapse/client/telemat/bridges", BridgesResource(api, bridges, server))
 
     @staticmethod
     def parse_config(config: dict) -> dict:
@@ -49,14 +54,15 @@ class BridgeLogin:
 
 
 class BridgesResource(DirectServeJsonResource):
-    def __init__(self, api: ModuleApi, bridges: dict[str, str]):
+    def __init__(self, api: ModuleApi, bridges: dict[str, str], server: dict[str, str]):
         super().__init__(clock=getattr(api, "_clock", None))
         self._api = api
         self._bridges = bridges
+        self._server = server
 
     async def _async_render_GET(self, request):
         await self._api.get_user_by_req(request)
-        return 200, {"bridges": sorted(self._bridges)}
+        return 200, {"bridges": sorted(self._bridges), "server": self._server}
 
 
 class BridgeResource(DirectServeJsonResource):

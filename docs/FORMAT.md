@@ -83,6 +83,15 @@ Sent by WhatsApp.
 Telegram albums arrive as one MSC4274 gallery message (`msgtype: dm.filament.gallery`). Photos sent one after another
 on WhatsApp stay separate messages, which apps group by time: up to 100 items, at most 60 seconds apart.
 
+Photos and videos sent together from an app are messages of their own too, sent once all are uploaded. Each has
+
+```json
+"app.telemat.album": { "id": "any string, the same in all of them", "images": 3, "videos": 1 }
+```
+
+with how many there are in all, GIFs and round videos not counted nor marked. The WhatsApp bridge makes an album of them.
+Those it brings from a WhatsApp album have the mark with the `id` only.
+
 ## Voice message transcripts: `app.telemat.transcript`
 
 Where the text of a voice or round video message comes from, in this order:
