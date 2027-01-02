@@ -50,3 +50,6 @@ logging:
     writers:
         - type: stdout
           format: json
+
+# What the messenger itself needs, such as the app's key for Telegram; JSON is YAML too.
+network: ${NETWORK_CONFIG}

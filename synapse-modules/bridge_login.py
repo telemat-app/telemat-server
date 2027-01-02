@@ -34,7 +34,7 @@ from synapse.api.errors import SynapseError
 from synapse.http.server import DirectServeJsonResource
 from synapse.module_api import ModuleApi
 
-from own_bridges import bridge_id, hub_token
+from own_bridges import REGISTERED, hub_token
 from own_threads import run_apart
 
 
@@ -106,11 +106,12 @@ class BridgeResource(DirectServeJsonResource):
             return await self._ask_own(requester.user.to_string(), bridge.removeprefix("own-"), path, query, body, auth)
         return await run_apart(self._api, "bridges", _forward, url, body, auth)
 
-
     async def _ask_own(self, user_id: str, network: str, path: str, query: str, body: bytes | None, auth: str):
         """The same request, to the bridge on the person's own device: the hub passes it on over its connection."""
         hub, secret = self._own
-        name = bridge_id(user_id, network)
+        name = REGISTERED.get((user_id, network))
+        if name is None:
+            raise SynapseError(404, "You have no such bridge on a device of yours", "M_NOT_FOUND")
         try:
             content = json.loads(body) if body else None
         except ValueError:

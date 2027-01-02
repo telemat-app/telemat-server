@@ -158,7 +158,7 @@ class Hub:
         bridge = self._bridges.get(name)
         if not bridge:
             raise web.HTTPServiceUnavailable(
-                text=json.dumps({"errcode": "M_NOT_CONNECTED", "error": "The bridge on your device isn't connected"}),
+                text=json.dumps({"errcode": "M_NOT_CONNECTED", "error": "The device this messenger is connected on is offline"}),
                 content_type="application/json",
             )
         return bridge
@@ -187,7 +187,7 @@ class Hub:
         try:
             answer = await bridge.request("http_proxy", {"data": await request.json()}, PROXY_SECONDS)
         except (NotConnected, asyncio.TimeoutError):
-            return web.json_response({"errcode": "M_NOT_CONNECTED", "error": "The bridge on your device doesn't answer"}, status=503)
+            return web.json_response({"errcode": "M_NOT_CONNECTED", "error": "The device this messenger is connected on doesn't answer"}, status=503)
         data = answer["data"] or {}
         if not answer["ok"]:
             return web.json_response({"errcode": "M_UNKNOWN", "error": data.get("message", "The bridge failed")}, status=502)

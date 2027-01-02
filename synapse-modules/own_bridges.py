@@ -6,13 +6,14 @@ the person's other devices, is end-to-end encrypted. The server sees that there 
 in them and when, and not what.
 
 Such a bridge is an app service like the others, but registered while Synapse runs, for one person: it can act for its
-own users, @own<person>_<network>_..., and for the person themselves, to put what they write on the messenger in the
+own users, @own<random>_<network>_..., and for the person themselves, to put what they write on the messenger in the
 chats as theirs, and for nobody else. It has no address; it connects to ../own-bridges/hub.py, which Synapse and the
 sign-in API reach it through.
 
 - POST /_synapse/client/telemat/own_bridges {"network": "telegram"}: registers one, or gives the one there is. With
-  {"network": ..., "reset": true} its tokens are new, so that a device that had it before doesn't any more. Returns
-  what its configuration needs: {"id", "as_token", "hs_token", "puppet_token", "prefix", "bot", "user_id", "server_name"}.
+  {"network": ..., "reset": true} it's a new one in any case, for another device, and the one before is no more. Returns
+  what its configuration needs: {"id", "as_token", "hs_token", "puppet_token", "prefix", "bot", "user_id", "server_name",
+  "network_config"}.
 - GET /_synapse/client/telemat/own_bridges: {"bridges": [{"network", "id"}], "networks": [...]}.
 - POST /_synapse/client/telemat/own_bridges_remove {"network": ...}: unregisters it. Its chats stay as they are.
 
@@ -26,6 +27,9 @@ homeserver.yaml:
         secret_path: /data/own_bridges.secret
         store_path: /data/own_bridges.db
         networks: [telegram, whatsapp]
+        # A JSON file with what the network part of a bridge's configuration needs, by network: Telegram's api_id and
+        # api_hash, which are the app's and not a person's.
+        network_config_path: /data/own_bridges_networks.json
 """
 import hashlib
 import hmac
@@ -49,13 +53,14 @@ logger = logging.getLogger(__name__)
 MAX_BODY_BYTES = 10_000
 
 
-def person_key(user_id: str) -> str:
-    """Names a person in the IDs of their bridges, without saying who it is."""
-    return hashlib.sha256(user_id.encode()).hexdigest()[:10]
+# The bridges there are, by person and network, for bridge_login.
+REGISTERED: dict[tuple[str, str], str] = {}
 
 
-def bridge_id(user_id: str, network: str) -> str:
-    return f"own{person_key(user_id)}_{network}"
+def new_bridge_id(network: str) -> str:
+    """Says nothing about whose it is, and is another each time: a bridge that starts anew doesn't know the chats, nor
+    has the keys, of the one before."""
+    return f"own{secrets.token_hex(5)}_{network}"
 
 
 def hub_token(secret: str, name: str) -> str:
@@ -70,14 +75,16 @@ class OwnBridges:
         self._hub_url = config["hub_url"].rstrip("/")
         self._secret = open(config["secret_path"]).read().strip()
         self.networks: list[str] = config.get("networks") or ["telegram", "whatsapp"]
+        path = config.get("network_config_path")
+        self._network_config: dict[str, dict] = json.load(open(path)) if path else {}
         self._store = api._hs.get_datastores().main
         self._db = sqlite3.connect(config.get("store_path", "/data/own_bridges.db"), check_same_thread=False, isolation_level=None)
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS own_bridges (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, network TEXT NOT NULL,"
             " as_token TEXT NOT NULL, puppet_token TEXT NOT NULL, created_at INTEGER NOT NULL)"
         )
-        for name, user_id, *tokens in self._db.execute("SELECT id, user_id, as_token, puppet_token FROM own_bridges").fetchall():
-            self._register(name, user_id, *tokens)
+        for name, user_id, network, *tokens in self._db.execute("SELECT id, user_id, network, as_token, puppet_token FROM own_bridges").fetchall():
+            self._register(name, user_id, network, *tokens)
         api.register_web_resource("/_synapse/client/telemat/own_bridges", OwnBridgesResource(api, self))
         api.register_web_resource("/_synapse/client/telemat/own_bridges_remove", RemoveResource(api, self))
 
@@ -95,16 +102,18 @@ class OwnBridges:
     def create(self, user_id: str, network: str, reset: bool) -> dict:
         if network not in self.networks:
             raise SynapseError(400, f"There's no own bridge for {network!r}", Codes.INVALID_PARAM)
-        name = bridge_id(user_id, network)
-        row = self._db.execute("SELECT as_token, puppet_token FROM own_bridges WHERE id = ?", (name,)).fetchone()
+        row = self._db.execute(
+            "SELECT id, as_token, puppet_token FROM own_bridges WHERE user_id = ? AND network = ?", (user_id, network)
+        ).fetchone()
         if not row or reset:
-            row = (secrets.token_urlsafe(48), secrets.token_urlsafe(48))
+            self.remove(user_id, network)
+            row = (new_bridge_id(network), secrets.token_urlsafe(48), secrets.token_urlsafe(48))
             self._db.execute(
-                "INSERT OR REPLACE INTO own_bridges (id, user_id, network, as_token, puppet_token, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (name, user_id, network, *row, int(time.time())),
+                "INSERT INTO own_bridges (id, as_token, puppet_token, user_id, network, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (*row, user_id, network, int(time.time())),
             )
-            self._register(name, user_id, *row)
-        token, puppet_token = row
+            self._register(row[0], user_id, network, *row[1:])
+        name, token, puppet_token = row
         return {
             "id": name,
             "as_token": token,
@@ -114,14 +123,17 @@ class OwnBridges:
             "bot": f"{name}bot",
             "user_id": user_id,
             "server_name": self._server_name,
+            "network_config": self._network_config.get(network, {}),
         }
 
     def remove(self, user_id: str, network: str) -> None:
-        name = bridge_id(user_id, network)
-        self._db.execute("DELETE FROM own_bridges WHERE id = ?", (name,))
-        self._replace(name, [])
+        name = REGISTERED.pop((user_id, network), None)
+        if name:
+            self._db.execute("DELETE FROM own_bridges WHERE id = ?", (name,))
+            self._replace(name, [])
 
-    def _register(self, name: str, user_id: str, token: str, puppet_token: str) -> None:
+    def _register(self, name: str, user_id: str, network: str, token: str, puppet_token: str) -> None:
+        REGISTERED[user_id, network] = name
         server = re.escape(self._server_name)
         bridge = ApplicationService(
             token=token,
