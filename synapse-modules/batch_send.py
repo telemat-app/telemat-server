@@ -62,6 +62,8 @@ EVENT_KEYS = ("type", "content", "sender", "state_key")
 # The bridges ignore the events which have their name here, as their own.
 DOUBLE_PUPPET_KEY = "fi.mau.double_puppet_source"
 BRIDGE_NAMES = {"messenger": "mautrix-facebook"}
+# Older messages than this don't notify.
+QUIET_AFTER_SECONDS = 24 * 3600
 # A batch is asked for again within minutes, or when the bridge starts again.
 KEEP_NAMES_SECONDS = 30 * 24 * 3600
 
@@ -103,6 +105,7 @@ class BridgeGone(Exception):
 
 class BatchSend:
     def __init__(self, config: dict, api: ModuleApi):
+        self._keep_old_messages_quiet(api)
         api.register_web_resource(
             "/_synapse/client/telemat/batch_send",
             BatchSendResource(
@@ -113,6 +116,20 @@ class BatchSend:
                 int(config.get("concurrency", 2)),
             ),
         )
+
+    @staticmethod
+    def _keep_old_messages_quiet(api: ModuleApi) -> None:
+        """Nobody is notified about messages from days ago, which a bridge brings in by the thousand, nor are they unread."""
+        evaluator = api._hs.get_bulk_push_rule_evaluator()
+        evaluate = evaluator.action_for_events_by_user
+
+        async def evaluate_recent(events_and_context):
+            since = (time.time() - QUIET_AFTER_SECONDS) * 1000
+            recent = [pair for pair in events_and_context if pair[0].is_state() or pair[0].origin_server_ts > since]
+            if recent:
+                await evaluate(recent)
+
+        evaluator.action_for_events_by_user = evaluate_recent
 
     @staticmethod
     def parse_config(config: dict) -> dict:
@@ -219,11 +236,16 @@ class BatchSendResource(DirectServeJsonResource):
     async def _let_in(self, room_id: str, app_service, user_ids: list[str]) -> list[str]:
         """Joins those who wrote in the group and have left it since, for their messages to be taken."""
         members = await self._store.get_users_in_room(room_id)
-        bot = str(app_service.sender)
+        outside = [user_id for user_id in dict.fromkeys(user_ids) if user_id not in members]
+        if not outside:
+            return []
+        # The bridge's bot, which made the room.
+        create = await self._storage.state.get_current_state_event(room_id, "m.room.create", "")
+        bot = create.sender if create else ""
+        if not app_service.is_interested_in_user(bot):
+            return []
         joined = []
-        for user_id in dict.fromkeys(user_ids):
-            if user_id in members or user_id == bot:
-                continue
+        for user_id in outside:
             try:
                 await self._set_membership(bot, user_id, app_service, room_id, "invite")
                 await self._set_membership(user_id, user_id, app_service, room_id, "join")
