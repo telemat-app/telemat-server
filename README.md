@@ -8,7 +8,7 @@ Secrets are never stored here: everything reads them at runtime (`.env` files, t
 | Path | What |
 | --- | --- |
 | `synapse-modules/stt_proxy.py` | Speech-to-text for voice and video messages, with a transcript cache and automatic transcription; rageshake and WhatsApp-bridge endpoints reached through the homeserver's address |
-| `synapse-modules/batch_send.py` | Batch sending for the bridges (Beeper's API, which Synapse lacks): older messages from the phone put before a chat's history |
+| `synapse-modules/batch_send.py` | Batch sending for the bridges (Beeper's API, which Synapse lacks): older messages from the phone put before a chat's history, never twice and without notifications. Checked by `tests/batch_send_test.py` |
 | `synapse-modules/archive_quiet.py` | Push rules: archived chats stay quiet, reactions to your own messages notify |
 | `synapse-modules/tab_login.py` | Where the sign-in is MAS: signs in new tabs of the web app, and removes devices of the account from inside the apps |
 | `synapse-modules/invites.py` | Invite links to the homeserver, made by its admins from the apps; needs `tab_login.py` next to it |

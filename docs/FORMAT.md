@@ -230,6 +230,12 @@ Settings that should follow you to every device:
 | `call_recording` | `{"picture": true, "to": "chat"}`: how calls are recorded, `to` the `"chat"` or `"device"`. Missing until the first recording, which asks. |
 | `assistant_language` | ISO 639-1 code of the language to translate and sum up into. Missing: the app's. |
 
+### `chat_names`
+
+What the user calls chats, by room ID, instead of their own names: `{"!abc:example.org": "Mum"}`. Only the user sees it,
+in the chat list, the chat, notifications and search. A name given to one chat with a person who has several goes for all
+of them, whether or not each is listed.
+
 ### `wallpaper`, `chat_wallpapers`
 
 The ornament behind the messages. `wallpaper` is for all chats, `chat_wallpapers` for those with their own, by room ID:
