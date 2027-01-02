@@ -89,6 +89,8 @@ def main(uri: str, path: str, without_sign_in: bool) -> None:
         raise SystemExit(f"The device's bridge doesn't have {', '.join(missing)}")
     if not without_sign_in and (broken := target.execute("PRAGMA foreign_key_check").fetchall()):
         raise SystemExit(f"Rows that refer to none: {sorted({row[0] for row in broken})}")
+    # The keys its bot signs its device with are made on the device, also when that's done a second time.
+    target.execute("INSERT OR REPLACE INTO kv_store (bridge_id, key, value) SELECT DISTINCT bridge_id, 'recovery_key', 'overwrite' FROM portal")
     target.execute("COMMIT")
     target.execute("VACUUM")
     target.execute("PRAGMA wal_checkpoint(TRUNCATE)")
